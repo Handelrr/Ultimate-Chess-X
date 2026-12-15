@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ULTIMATE CHESS — 2-Player & vs. AI</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="app">
+    <header class="top-bar">
+      <h1 class="ultimate-title"><span class="ultimate-crown" aria-hidden="true">♛</span><span class="ultimate-word">ULTIMATE</span> <span class="ultimate-chess">CHESS</span><span class="ultimate-crown" aria-hidden="true">♛</span></h1>
+      <div class="controls">
+        <select id="mode-select" aria-label="Game Mode">
+          <option value="ai">Play vs. AI</option>
+          <option value="pvp">2-Player Local</option>
+        </select>
+
+        <select id="difficulty-select" aria-label="AI Difficulty">
+          <option value="1">AI: Easy</option>
+          <option value="2" selected>AI: Medium</option>
+          <option value="3">AI: Hard</option>
+        </select>
+
+        <select id="player-color-select" aria-label="Play As">
+          <option value="w" selected>Play as White</option>
+          <option value="b">Play as Black</option>
+        </select>
+
+        <button id="flip-btn" type="button">Flip Board</button>
+        <button id="reset-btn" type="button">New Game</button>
+      </div>
+    </header>
+
+    <section class="status-panel">
+      <div id="turn-indicator" class="turn-badge">White's Turn</div>
+      <div id="game-status" class="status-text">Select a piece to move.</div>
+      <button id="deploy-btn" class="deploy-btn hidden" type="button">🚙 Deploy 3 Pawns</button>
+      <button id="superlaser-btn" class="special-action-btn superlaser-btn hidden" type="button">☄️ Fire Superlaser</button>
+      <button id="hellfire-btn" class="special-action-btn hellfire-btn hidden" type="button">🚀 Hellfire Barrage</button>
+      <button id="artillery-btn" class="special-action-btn artillery-btn hidden" type="button">💣 Artillery Fire</button>
+      <button id="nuke-btn" class="special-action-btn nuke-btn hidden" type="button">☢️ Launch Nuke</button>
+      <button id="megatron-pawn-btn" class="special-action-btn megatron-btn hidden" type="button">🤖 Disguise as Pawn</button>
+      <button id="megatron-horse-btn" class="special-action-btn megatron-btn hidden" type="button">🤖 Disguise as Horse</button>
+      <button id="megatron-return-btn" class="special-action-btn megatron-btn hidden" type="button">↩️ Transform Back</button>
+    </section>
+
+    <section class="online-panel" id="online-panel">
+      <h2>🌐 Play Online</h2>
+      <div id="online-status" class="online-status">Play with a friend over an invite link. The host plays White, the guest plays Black.</div>
+      <div id="online-env-warning" class="online-env-warning hidden"></div>
+      <div class="online-row">
+        <button id="create-room-btn" type="button">Create Room</button>
+        <input id="join-code-input" type="text" placeholder="Enter room code (e.g. rook-a3k9)" autocomplete="off" />
+        <button id="join-room-btn" type="button">Join Room</button>
+      </div>
+      <div id="online-room-info" class="online-room-info hidden">
+        <span>Room code: <b id="room-code-display"></b></span>
+        <button id="copy-invite-btn" type="button">Copy Invite Link</button>
+        <button id="leave-room-btn" type="button">Leave Room</button>
+      </div>
+      <div id="online-you-are" class="online-you-are"></div>
+      <div id="online-diagnostics" class="online-diagnostics"></div>
+    </section>
+
+    <section class="game-layout">
+      <div class="board-wrapper">
+        <div id="chessboard" class="chessboard" aria-label="Chessboard"></div>
+        <div id="pieces-layer" class="pieces-layer" aria-hidden="true"></div>
+      </div>
+
+      <aside class="sidebar">
+        <div class="card">
+          <h2>Captured Pieces</h2>
+          <div class="captured-group">
+            <span class="label">By White:</span>
+            <div id="captured-by-white" class="captured-list"></div>
+          </div>
+          <div class="captured-group">
+            <span class="label">By Black:</span>
+            <div id="captured-by-black" class="captured-list"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Move History</h2>
+          <ol id="move-history" class="move-history"></ol>
+        </div>
+      </aside>
+    </section>
+  </main>
+  <button id="dev-mode-btn" type="button" title="Developer Mode">🛠️ Dev</button>
+  <div id="dev-bar" class="dev-bar hidden">
+    <span class="dev-badge">DEV MODE ON</span>
+    <span id="dev-hint">Play normally &nbsp;•&nbsp; <b>Double-click / Shift+click</b> a piece to edit it, an empty square to spawn</span>
+    <button id="dev-random-mine-btn" type="button" title="Randomize every piece on YOUR side">🎲 Randomize Mine</button>
+    <button id="dev-random-enemy-btn" type="button" title="Randomize every piece on the ENEMY side">🎲 Randomize Enemy</button>
+    <button id="dev-random-both-btn" type="button" title="Randomize every piece on both sides">🎲 Randomize Both</button>
+    <span class="dev-board-group">Board: <button id="dev-board-64-btn" type="button">64 (8×8)</button><button id="dev-board-128-btn" type="button">128 (8×16)</button><button id="dev-board-256-btn" type="button">256 (16×16)</button></span>
+    <button id="dev-reset-moves-btn" type="button">Reset All Custom Moves</button>
+    <button id="dev-clear-btn" type="button">Clear Board</button>
+    <button id="dev-exit-btn" type="button">Exit Dev</button>
+  </div>
+  <div id="dev-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content dev-modal-content">
+      <h2 id="dev-modal-title">Edit Piece</h2>
+      <p id="dev-modal-subtitle"></p>
+      <div class="dev-preview" id="dev-preview"></div>
+      <label class="dev-label">This piece moves like:
+        <select id="dev-move-select">
+          <option value="">Normal (its own type)</option>
+          <option value="P">Pawn ♟</option>
+          <option value="N">Knight / Horse ♞</option>
+          <option value="B">Bishop ♝</option>
+          <option value="R">Rook ♜</option>
+          <option value="Q">Queen ♛</option>
+          <option value="K">King ♚</option>
+          <option value="C">Cannon 💣</option>
+          <option value="H">Helicopter 🚁</option>
+          <option value="S">Star Destroyer 🛸</option>
+          <option value="V">Humvee 🚙</option>
+          <option value="J">Julius Caesar 👑</option>
+          <option value="M">Megatron 🤖</option>
+          <option value="L">The Dictator ☢️</option>
+        </select>
+      </label>
+      <label class="dev-label">Change piece to:
+        <select id="dev-type-select"></select>
+      </label>
+      <label class="dev-label">Change color:
+        <select id="dev-color-select"><option value="w">White</option><option value="b">Black</option><option value="r">Red</option><option value="g">Green</option><option value="u">Blue</option></select>
+      </label>
+      <div class="dev-actions">
+        <button id="dev-save-btn" type="button" class="dev-primary">Save Changes</button>
+        <button id="dev-delete-btn" type="button" class="dev-danger">Delete Piece</button>
+        <button id="dev-cancel-btn" type="button">Cancel</button>
+      </div>
+      <p class="dev-note">Tip: a Knight set to “Bishop” moves diagonally like a bishop. Custom moves also affect check &amp; the AI.</p>
+    </div>
+  </div>
+  <div id="dev-spawn-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content dev-modal-content">
+      <h2>Spawn Piece</h2>
+      <p id="dev-spawn-subtitle"></p>
+      <label class="dev-label">Piece: <select id="dev-spawn-type"></select></label>
+      <label class="dev-label">Color: <select id="dev-spawn-color"><option value="w">White</option><option value="b">Black</option><option value="r">Red</option><option value="g">Green</option><option value="u">Blue</option></select></label>
+      <label class="dev-label">Moves like: <select id="dev-spawn-move"><option value="">Normal</option><option value="P">Pawn</option><option value="N">Knight</option><option value="B">Bishop</option><option value="R">Rook</option><option value="Q">Queen</option><option value="K">King</option><option value="C">Cannon</option><option value="H">Helicopter</option><option value="S">Star Destroyer</option><option value="V">Humvee</option><option value="J">Julius Caesar</option><option value="M">Megatron</option><option value="L">The Dictator</option></select></label>
+      <div class="dev-actions">
+        <button id="dev-spawn-btn" type="button" class="dev-primary">Spawn Here</button>
+        <button id="dev-spawn-cancel-btn" type="button">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="promotion-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="promo-title">
+    <div class="modal-content">
+      <h2 id="promo-title">Promote Pawn</h2>
+      <p>Choose a piece:</p>
+      <div id="promotion-choices" class="promotion-choices"></div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
