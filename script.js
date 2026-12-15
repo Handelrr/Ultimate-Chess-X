@@ -2777,7 +2777,7 @@ function refreshAfterDevEdit(){
   sendOnlineSync(); // online: EVERY Dev Mode edit syncs to the other player
 }
 function updateDevStatus(){
-  if(devMode) setStatus("DEV MODE ON: Drag a piece from the inventory onto the board to spawn it. Shift+click a piece to edit it.", false);
+  if(devMode) setStatus("DEV MODE: Drag a piece from the inventory onto the board to spawn it. Shift+click a piece to edit it.", false);
 }
 document.addEventListener("keydown", (e)=>{ if(e.key==="Escape" && devArmedType){ devArmedType=null; if(devInvGridEl) devInvGridEl.querySelectorAll(".dev-inv-slot").forEach(el=>el.classList.remove("armed")); } });
 // Draggable inventory: drag by the header to move it anywhere, it stays where you drop it
@@ -2816,7 +2816,7 @@ devBtn.addEventListener("click", ()=>{
   const pw=prompt("Enter Developer Mode password:");
   if(pw===null) return;
   if(pw!==DEV_PASSWORD){ alert("Wrong password."); return; }
-  devMode=true; document.body.classList.add("dev-on"); devBtn.classList.add("dev-active"); devBtn.textContent="🛠️ Dev ON"; devBar.classList.remove("hidden"); if(devInventoryEl) devInventoryEl.classList.remove("hidden"); buildDevInventory();
+  devMode=true; document.body.classList.add("dev-on"); devBtn.classList.add("dev-active"); devBtn.textContent="🛠️ Dev"; devBar.classList.remove("hidden"); if(devInventoryEl) devInventoryEl.classList.remove("hidden"); buildDevInventory();
   selectedSquare=null; legalMovesForSelected=[]; renderAll(); updateDevStatus();
 });
 function randomizeSide(color){
