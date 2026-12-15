@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ULTIMATE CHESS — 2-Player & vs. AI</title>
   <link rel="stylesheet" href="style.css" />
-  <link rel="icon" href="favicon.ico">
 </head>
 <body>
   <main class="app">
@@ -92,7 +91,7 @@
   <button id="dev-mode-btn" type="button" title="Developer Mode">🛠️ Dev</button>
   <div id="dev-bar" class="dev-bar hidden">
     <span class="dev-badge">DEV MODE ON</span>
-    <span id="dev-hint">Play normally &nbsp;•&nbsp; <b>Double-click / Shift+click</b> a piece to edit it, an empty square to spawn</span>
+    <span id="dev-hint">Drag from the inventory to spawn &nbsp;•&nbsp; <b>Shift+click</b> a piece to edit it</span>
     <button id="dev-random-mine-btn" type="button" title="Randomize every piece on YOUR side">🎲 Randomize Mine</button>
     <button id="dev-random-enemy-btn" type="button" title="Randomize every piece on the ENEMY side">🎲 Randomize Enemy</button>
     <button id="dev-random-both-btn" type="button" title="Randomize every piece on both sides">🎲 Randomize Both</button>
@@ -101,6 +100,26 @@
     <button id="dev-clear-btn" type="button">Clear Board</button>
     <button id="dev-exit-btn" type="button">Exit Dev</button>
   </div>
+  <!-- Dev inventory: Minecraft-style drag-to-spawn -->
+  <div id="dev-inventory" class="dev-inventory hidden" aria-label="Dev piece inventory">
+    <div class="dev-inv-header">
+      <span class="dev-inv-title">🎒 Spawn</span>
+      <span class="dev-inv-colors" id="dev-inv-colors" role="group" aria-label="Spawn color">
+        <button type="button" data-color="w" class="dev-inv-color white active" title="White">♔</button>
+        <button type="button" data-color="b" class="dev-inv-color black" title="Black">♚</button>
+        <button type="button" data-color="r" class="dev-inv-color red" title="Red">♔</button>
+        <button type="button" data-color="g" class="dev-inv-color green" title="Green">♔</button>
+        <button type="button" data-color="u" class="dev-inv-color blue" title="Blue">♔</button>
+      </span>
+      <label class="dev-inv-move-label">Moves like:
+        <select id="dev-inv-move"><option value="">Normal</option><option value="P">Pawn</option><option value="N">Knight</option><option value="B">Bishop</option><option value="R">Rook</option><option value="Q">Queen</option><option value="K">King</option><option value="C">Cannon</option><option value="H">Helicopter</option><option value="S">Star Destroyer</option><option value="V">Humvee</option><option value="J">Julius Caesar</option><option value="M">Megatron</option></select>
+      </label>
+      <span class="dev-inv-hint">Drag onto board · tap slot, then tap square</span>
+    </div>
+    <div id="dev-inv-grid" class="dev-inv-grid"></div>
+  </div>
+  <div id="dev-inv-tooltip" class="dev-inv-tooltip hidden"></div>
+  <div id="dev-drag-name" class="dev-drag-name hidden"></div>
   <div id="dev-modal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-content dev-modal-content">
       <h2 id="dev-modal-title">Edit Piece</h2>
@@ -137,20 +156,6 @@
       <p class="dev-note">Tip: a Knight set to “Bishop” moves diagonally like a bishop. Custom moves also affect check &amp; the AI.</p>
     </div>
   </div>
-  <div id="dev-spawn-modal" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-content dev-modal-content">
-      <h2>Spawn Piece</h2>
-      <p id="dev-spawn-subtitle"></p>
-      <label class="dev-label">Piece: <select id="dev-spawn-type"></select></label>
-      <label class="dev-label">Color: <select id="dev-spawn-color"><option value="w">White</option><option value="b">Black</option><option value="r">Red</option><option value="g">Green</option><option value="u">Blue</option></select></label>
-      <label class="dev-label">Moves like: <select id="dev-spawn-move"><option value="">Normal</option><option value="P">Pawn</option><option value="N">Knight</option><option value="B">Bishop</option><option value="R">Rook</option><option value="Q">Queen</option><option value="K">King</option><option value="C">Cannon</option><option value="H">Helicopter</option><option value="S">Star Destroyer</option><option value="V">Humvee</option><option value="J">Julius Caesar</option><option value="M">Megatron</option></select></label>
-      <div class="dev-actions">
-        <button id="dev-spawn-btn" type="button" class="dev-primary">Spawn Here</button>
-        <button id="dev-spawn-cancel-btn" type="button">Cancel</button>
-      </div>
-    </div>
-  </div>
-
   <div id="promotion-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="promo-title">
     <div class="modal-content">
       <h2 id="promo-title">Promote Pawn</h2>

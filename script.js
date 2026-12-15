@@ -258,6 +258,7 @@ let pendingPromotion = null;
 let aiThinking = false;
 let aiTimeoutId = null;
 let devMode=false; let devEditing=null; let devSpawning=null;
+let devInvColor="w"; let devInvMove=""; let devArmedType=null; let devTouchDrag=null; let devDragNameTimer=null;
 let specialMode = null; // null | "superlaser" (Star Destroyer aiming)
 const DEV_PASSWORD="therook";
 
@@ -284,7 +285,11 @@ const moveHistoryEl = document.getElementById("move-history");
 const promoModalEl = document.getElementById("promotion-modal");
 const promoChoicesEl = document.getElementById("promotion-choices");
 const devBtn=document.getElementById("dev-mode-btn"); const devBar=document.getElementById("dev-bar");
-const devModal=document.getElementById("dev-modal"); const devSpawnModal=document.getElementById("dev-spawn-modal");
+const devModal=document.getElementById("dev-modal");
+const devInventoryEl=document.getElementById("dev-inventory");
+const devInvGridEl=document.getElementById("dev-inv-grid");
+const devInvTooltipEl=document.getElementById("dev-inv-tooltip");
+const devDragNameEl=document.getElementById("dev-drag-name");
 
 const modeSelectEl = document.getElementById("mode-select");
 const difficultySelectEl = document.getElementById("difficulty-select");
@@ -1784,6 +1789,8 @@ function executeAISpecial(aiColor, spec){
 }
 
 function handleSquareClick(r, c, evt) {
+  // Dev inventory armed (tap slot, then tap square): spawn instead of moving.
+  if (devMode && devArmedType && !(evt && evt.shiftKey)) { spawnDevPieceAt(devArmedType, r, c); return; }
   // In Dev Mode, Shift+click edits/spawns. Plain clicks still MOVE normally.
   if (devMode && evt && evt.shiftKey) { handleDevClick(r,c); return; }
   if (gameOver || pendingPromotion || aiThinking) return;
@@ -1895,6 +1902,16 @@ function renderBoard() {
       const sq = document.createElement("div");
       const isLight = (r + c) % 2 === 0;
       sq.className = `square ${isLight ? "light" : "dark"}`;
+      sq.dataset.r = r; sq.dataset.c = c;
+      if (devMode) {
+        sq.addEventListener("dragover", (e)=>{ e.preventDefault(); sq.classList.add("dev-drop-hover"); });
+        sq.addEventListener("dragleave", ()=> sq.classList.remove("dev-drop-hover"));
+        sq.addEventListener("drop", (e)=>{
+          e.preventDefault(); sq.classList.remove("dev-drop-hover");
+          const t = e.dataTransfer && e.dataTransfer.getData("text/plain");
+          if (t && DEV_INV_TYPES.includes(t)) spawnDevPieceAt(t, r, c);
+        });
+      }
 
       if (selectedSquare) {
         // The whole ship lights up, not just its anchor square.
@@ -2632,16 +2649,112 @@ function openDevEdit(r,c){
   const ms=document.getElementById("dev-move-select"); ms.value=p.moveAs||"";
   devModal.classList.remove("hidden");
 }
-function openDevSpawn(r,c){
-  devSpawning={r,c};
-  document.getElementById("dev-spawn-subtitle").textContent=`Spawn on ${coordToAlgebraic(r,c)}`;
-  fillTypeSelect(document.getElementById("dev-spawn-type"), false);
-  document.getElementById("dev-spawn-type").value="Q";
-  document.getElementById("dev-spawn-color").value=turn;
-  document.getElementById("dev-spawn-move").value="";
-  devSpawnModal.classList.remove("hidden");
+// ---------- Dev inventory (Minecraft-style) ----------
+// Types in inventory order. Big pieces are abbreviated in the slot:
+// Star Destroyer (3x2) -> "SD", Megatron (2x2) -> "M".
+const DEV_INV_TYPES=["P","N","B","R","Q","K","C","H","S","V","J","M"];
+function devInvName(t){
+  if(CUSTOM_PIECES[t]) return CUSTOM_PIECES[t].name;
+  return {P:"Pawn",N:"Knight",B:"Bishop",R:"Rook",Q:"Queen",K:"King"}[t]||t;
 }
-function closeDevModals(){ devEditing=null; devSpawning=null; devModal.classList.add("hidden"); devSpawnModal.classList.add("hidden"); }
+function devInvAbbrev(t){ return t==="S" ? "SD" : t; }
+function devInvCellContent(el, t){
+  el.innerHTML="";
+  const fp=CUSTOM_PIECES[t] && CUSTOM_PIECES[t].footprint;
+  if(fp){ // big piece: abbreviation, not a stretched image
+    const ab=document.createElement("span"); ab.className="dev-inv-abbrev"; ab.textContent=devInvAbbrev(t); el.appendChild(ab);
+    const sub=document.createElement("span"); sub.className="dev-inv-sub"; sub.textContent=`${fp.length} sq`; el.appendChild(sub);
+    return;
+  }
+  if(CUSTOM_PIECES[t]){
+    const img=document.createElement("img"); img.src=CUSTOM_PIECES[t].img; img.alt=""; img.draggable=false; el.appendChild(img); return;
+  }
+  const sp=document.createElement("span"); sp.className=`piece ${TEAM_CLASS[devInvColor]||"white"}`; sp.textContent=(PIECE_SYMBOLS[devInvColor]&&PIECE_SYMBOLS[devInvColor][t])||t; el.appendChild(sp);
+}
+function buildDevInventory(){
+  if(!devInvGridEl) return;
+  devInvGridEl.innerHTML="";
+  for(const t of DEV_INV_TYPES){
+    const slot=document.createElement("div");
+    slot.className="dev-inv-slot"; slot.draggable=true; slot.dataset.type=t;
+    slot.setAttribute("aria-label", devInvName(t));
+    devInvCellContent(slot, t);
+    // Hover preview (desktop): name tooltip
+    slot.addEventListener("mouseenter", ()=>{
+      if(!devInvTooltipEl) return;
+      devInvTooltipEl.textContent=devInvName(t)+(t==="S"?" — 3×2":t==="M"?" — 2×2":"");
+      devInvTooltipEl.classList.remove("hidden");
+      const r=slot.getBoundingClientRect();
+      devInvTooltipEl.style.left=(r.left+r.width/2)+"px"; devInvTooltipEl.style.top=(r.top-34)+"px";
+    });
+    slot.addEventListener("mouseleave", ()=>{ if(devInvTooltipEl) devInvTooltipEl.classList.add("hidden"); });
+    // Click = arm it (tap-to-place, also the mobile fallback): next board tap spawns it
+    slot.addEventListener("click", ()=>{
+      if(devTouchDrag) return;
+      devArmedType = (devArmedType===t) ? null : t;
+      devInvGridEl.querySelectorAll(".dev-inv-slot").forEach(el=>el.classList.toggle("armed", el.dataset.type===devArmedType));
+      setStatus(devArmedType ? `🎒 Armed: ${devInvName(devArmedType)} — tap a square to spawn it (tap the slot again to disarm).` : "Disarmed — drag a piece onto the board, or tap a slot then tap a square.", false);
+    });
+    // Mouse drag (HTML5 DnD)
+    slot.addEventListener("dragstart", (e)=>{
+      try{ e.dataTransfer.setData("text/plain", t); e.dataTransfer.effectAllowed="copy"; }catch(_){}
+      devArmedType=null;
+      devInvGridEl.querySelectorAll(".dev-inv-slot").forEach(el=>el.classList.remove("armed"));
+    });
+    // Touch drag: custom pointer drag, since HTML5 DnD doesn't work on touch
+    slot.addEventListener("pointerdown", (e)=>{
+      if(e.pointerType!=="touch") return;
+      e.preventDefault();
+      devTouchDrag={ type:t, x:e.clientX, y:e.clientY, ghost:null };
+      const ghost=document.createElement("div"); ghost.className="dev-drag-ghost"; devInvCellContent(ghost, t);
+      ghost.style.left=e.clientX+"px"; ghost.style.top=e.clientY+"px"; document.body.appendChild(ghost); devTouchDrag.ghost=ghost;
+      devShowDragName(t);
+      const move=(ev)=>{ if(!devTouchDrag) return; devTouchDrag.x=ev.clientX; devTouchDrag.y=ev.clientY; ghost.style.left=ev.clientX+"px"; ghost.style.top=ev.clientY+"px"; };
+      const up=(ev)=>{
+        document.removeEventListener("pointermove", move); document.removeEventListener("pointerup", up);
+        if(ghost) ghost.remove();
+        const el=document.elementFromPoint(ev.clientX, ev.clientY);
+        const sq=el && el.closest && el.closest(".square");
+        const drag=devTouchDrag; devTouchDrag=null;
+        if(sq && sq.dataset && sq.dataset.r!==undefined) spawnDevPieceAt(drag.type, parseInt(sq.dataset.r,10), parseInt(sq.dataset.c,10));
+      };
+      document.addEventListener("pointermove", move); document.addEventListener("pointerup", up);
+    });
+    devInvGridEl.appendChild(slot);
+  }
+  // Color swatches + moves-like select live in the inventory header
+  document.querySelectorAll("#dev-inv-colors button").forEach(btn=>{
+    btn.classList.toggle("active", btn.dataset.color===devInvColor);
+    btn.onclick=()=>{ devInvColor=btn.dataset.color; buildDevInventory(); };
+  });
+  const mv=document.getElementById("dev-inv-move"); if(mv){ mv.value=devInvMove; mv.onchange=()=>{ devInvMove=mv.value; }; }
+}
+function devShowDragName(t){
+  if(!devDragNameEl) return;
+  devDragNameEl.textContent=devInvName(t); devDragNameEl.classList.remove("hidden");
+  if(devDragNameTimer) clearTimeout(devDragNameTimer);
+  devDragNameTimer=setTimeout(()=>{ devDragNameEl.classList.add("hidden"); }, 1600); // brief preview while dragging on touch
+}
+function spawnDevPieceAt(type, r, c){
+  if(!devMode) return false;
+  if(board[r] && board[r][c]){ setStatus("That square is occupied — drop on an empty square (or delete the piece there first).", false); return false; }
+  const np={ color:devInvColor, type };
+  if(devInvMove) np.moveAs=devInvMove;
+  if(!footprintFitsAt(r, c, np)){ setStatus(`Not enough room: ${devInvName(type)} needs its whole footprint on the board — drop it further from the edge.`, false); return false; }
+  if(!footprintClearForPlace(board, r, c, np)){ setStatus(`Not enough room: ${devInvName(type)} needs its whole footprint clear — another piece is in the way.`, false); return false; }
+  board[r][c]=np; syncHulls(r, c);
+  devArmedType=null; if(devInvGridEl) devInvGridEl.querySelectorAll(".dev-inv-slot").forEach(el=>el.classList.remove("armed"));
+  refreshAfterDevEdit();
+  setStatus(`Spawned ${TEAM_NAME[np.color]} ${devInvName(type)}${np.moveAs?` (moves like ${np.moveAs})`:""} on ${coordToAlgebraic(r,c)}.`, false);
+  return true;
+}
+function openDevSpawn(r,c){
+  // Old spawn modal is gone — the inventory IS the spawner. Just make sure
+  // it's visible and tell the player how to use it.
+  if(devInventoryEl) devInventoryEl.classList.remove("hidden");
+  setStatus("Drag a piece from the Dev inventory onto an empty square — or tap a slot, then tap a square.", false);
+}
+function closeDevModals(){ devEditing=null; devSpawning=null; if(devModal) devModal.classList.add("hidden"); }
 function handleDevClick(r,c){
   const resolved = resolvePieceAt(board, r, c);
   if (resolved) openDevEdit(resolved.r, resolved.c); // a hull square edits the whole ship
@@ -2655,14 +2768,15 @@ function refreshAfterDevEdit(){
   sendOnlineSync(); // online: EVERY Dev Mode edit syncs to the other player
 }
 function updateDevStatus(){
-  if(devMode) setStatus("DEV MODE ON: Play normally. Double-click / Shift+click a piece to edit it, or an empty square to spawn..", false);
+  if(devMode) setStatus("DEV MODE ON: Drag a piece from the inventory onto the board to spawn it. Shift+click a piece to edit it.", false);
 }
+document.addEventListener("keydown", (e)=>{ if(e.key==="Escape" && devArmedType){ devArmedType=null; if(devInvGridEl) devInvGridEl.querySelectorAll(".dev-inv-slot").forEach(el=>el.classList.remove("armed")); } });
 devBtn.addEventListener("click", ()=>{
-  if(devMode){ devMode=false; devBtn.classList.remove("dev-active"); devBtn.textContent="🛠️ Dev"; devBar.classList.add("hidden"); closeDevModals(); renderAll(); setStatus(`${turn==="w"?"White":"Black"} to move.`, false); return; }
+  if(devMode){ devMode=false; devBtn.classList.remove("dev-active"); devBtn.textContent="🛠️ Dev"; devBar.classList.add("hidden"); if(devInventoryEl) devInventoryEl.classList.add("hidden"); devArmedType=null; closeDevModals(); renderAll(); setStatus(`${turn==="w"?"White":"Black"} to move.`, false); return; }
   const pw=prompt("Enter Developer Mode password:");
   if(pw===null) return;
   if(pw!==DEV_PASSWORD){ alert("Wrong password."); return; }
-  devMode=true; devBtn.classList.add("dev-active"); devBtn.textContent="🛠️ Dev ON"; devBar.classList.remove("hidden");
+  devMode=true; devBtn.classList.add("dev-active"); devBtn.textContent="🛠️ Dev ON"; devBar.classList.remove("hidden"); if(devInventoryEl) devInventoryEl.classList.remove("hidden"); buildDevInventory();
   selectedSquare=null; legalMovesForSelected=[]; renderAll(); updateDevStatus();
 });
 function randomizeSide(color){
@@ -2712,7 +2826,6 @@ document.getElementById("dev-clear-btn").addEventListener("click", ()=>{
   board=Array.from({length:BOARD_H},()=>Array(BOARD_W).fill(null)); refreshAfterDevEdit();
 });
 document.getElementById("dev-cancel-btn").addEventListener("click", closeDevModals);
-document.getElementById("dev-spawn-cancel-btn").addEventListener("click", closeDevModals);
 document.getElementById("dev-delete-btn").addEventListener("click", ()=>{
   if(!devEditing) return;
   { const del=board[devEditing.r][devEditing.c]; const hid=del&&del.hullId; board[devEditing.r][devEditing.c]=null; if(hid) for(let rr=0;rr<BOARD_H;rr++) for(let cc=0;cc<BOARD_W;cc++){ const q=board[rr][cc]; if(q&&q.hullId===hid) board[rr][cc]=null; } }
@@ -2733,15 +2846,7 @@ document.getElementById("dev-save-btn").addEventListener("click", ()=>{
   syncHulls(r, c);
   closeDevModals(); refreshAfterDevEdit(); setStatus(`Saved: piece now moves like ${mv||p.type}.`, false);
 });
-document.getElementById("dev-spawn-btn").addEventListener("click", ()=>{
-  if(!devSpawning) return;
-  const {r,c}=devSpawning;
-  const np={color:document.getElementById("dev-spawn-color").value, type:document.getElementById("dev-spawn-type").value};
-  if (!footprintFitsAt(r, c, np)) { setStatus(`Not enough room: a ${CUSTOM_PIECES[np.type] ? CUSTOM_PIECES[np.type].name : np.type} needs its whole footprint on the board — pick a square further from the edge.`, false); return; }
-  if (!footprintClearForPlace(board, r, c, np)) { setStatus(`Not enough room: a ${CUSTOM_PIECES[np.type] ? CUSTOM_PIECES[np.type].name : np.type} needs its whole footprint clear — another piece is in the way.`, false); return; }
-  const mv=document.getElementById("dev-spawn-move").value; if(mv) np.moveAs=mv;
-  board[r][c]=np; syncHulls(r, c); closeDevModals(); refreshAfterDevEdit(); setStatus(`Spawned ${TEAM_NAME[np.color]} ${CUSTOM_PIECES[np.type]?CUSTOM_PIECES[np.type].name:np.type}${mv?` (moves like ${mv})`:""}.`, false);
-});
+
 
 updateControlStates();
 initGame();
