@@ -2780,6 +2780,34 @@ function updateDevStatus(){
   if(devMode) setStatus("DEV MODE ON: Drag a piece from the inventory onto the board to spawn it. Shift+click a piece to edit it.", false);
 }
 document.addEventListener("keydown", (e)=>{ if(e.key==="Escape" && devArmedType){ devArmedType=null; if(devInvGridEl) devInvGridEl.querySelectorAll(".dev-inv-slot").forEach(el=>el.classList.remove("armed")); } });
+// Draggable inventory: drag by the header to move it anywhere, it stays where you drop it
+(function(){
+  const panel=document.getElementById("dev-inventory");
+  const header=panel && panel.querySelector(".dev-inv-header");
+  if(!panel || !header) return;
+  let drag=null;
+  header.addEventListener("pointerdown", (e)=>{
+    // Don't start a drag from the collapse button, color swatches, or the dropdown
+    if(e.target.closest("button, select, input, label")) return;
+    const rect=panel.getBoundingClientRect();
+    // Freeze the panel at its current on-screen position, then follow the pointer
+    panel.style.left=rect.left+"px"; panel.style.top=rect.top+"px";
+    panel.style.right="auto"; panel.style.transform="none";
+    drag={ dx:e.clientX-rect.left, dy:e.clientY-rect.top };
+    panel.classList.add("dragging");
+    try{ header.setPointerCapture(e.pointerId); }catch(_){}
+  });
+  header.addEventListener("pointermove", (e)=>{
+    if(!drag) return;
+    const w=panel.offsetWidth, hgt=panel.offsetHeight;
+    const x=Math.min(Math.max(0, e.clientX-drag.dx), window.innerWidth-w);
+    const y=Math.min(Math.max(0, e.clientY-drag.dy), window.innerHeight-hgt);
+    panel.style.left=x+"px"; panel.style.top=y+"px";
+  });
+  const end=()=>{ if(drag){ drag=null; panel.classList.remove("dragging"); } };
+  header.addEventListener("pointerup", end);
+  header.addEventListener("pointercancel", end);
+})();
 document.getElementById("dev-inv-collapse-btn").addEventListener("click", ()=>{
   if(devInventoryEl) devInventoryEl.classList.toggle("collapsed");
 });

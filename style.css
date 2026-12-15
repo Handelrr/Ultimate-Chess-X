@@ -507,17 +507,17 @@ select:disabled {
 
 /* ---------- Dev layout v2: off the board, on the sides ---------- */
 /* DEV BAR: slim vertical rail on the LEFT edge, nothing over the board */
-.dev-bar{left:10px;top:50%;bottom:auto;transform:translateY(-50%);flex-direction:column;flex-wrap:nowrap;gap:6px;width:58px;padding:10px 6px;border-radius:14px;max-width:none;max-height:calc(100vh - 24px);overflow-y:auto}
-.dev-bar .dev-badge{writing-mode:vertical-rl;transform:rotate(180deg);padding:10px 4px;letter-spacing:.08em;font-size:.78rem;white-space:nowrap}
+.dev-bar{left:10px;top:50%;bottom:auto;transform:translateY(-50%);flex-direction:column;flex-wrap:nowrap;gap:6px;width:124px;padding:10px 8px;border-radius:14px;max-width:none;max-height:calc(100vh - 24px);overflow-y:auto}
+.dev-bar .dev-badge{writing-mode:horizontal-tb;transform:none;padding:6px 8px;letter-spacing:.06em;font-size:.78rem;white-space:nowrap;text-align:center;width:100%}
 .dev-bar #dev-hint{display:none}
-.dev-bar button{width:100%;padding:7px 2px;font-size:.8rem;display:flex;align-items:center;justify-content:center}
-.dev-bar .dev-btn-label{display:none}
+.dev-bar button{width:100%;padding:7px 8px;font-size:.8rem;display:flex;align-items:center;justify-content:flex-start;gap:7px}
+.dev-bar .dev-btn-label{display:inline}
 .dev-bar .dev-btn-icon{font-size:1.05rem;line-height:1}
-.dev-bar .dev-board-group{flex-direction:column;gap:4px}
+.dev-bar .dev-board-group{flex-direction:column;gap:4px;width:100%}
 .dev-bar .dev-board-label{font-size:.7rem;font-weight:800;color:#ffcc00}
 .dev-bar .dev-board-group button{padding:5px 2px;font-size:.72rem}
 /* INVENTORY: small 7x4 panel on the RIGHT side, nothing over the board */
-.dev-inventory{left:auto;right:10px;top:50%;bottom:auto;transform:translateY(-50%);width:292px;max-width:calc(100vw - 20px);padding:8px}
+.dev-inventory{left:auto;right:10px;top:50%;bottom:auto;transform:translateY(-50%);width:332px;max-width:calc(100vw - 20px);padding:10px}
 .dev-inv-header{flex-wrap:wrap;gap:6px;margin-bottom:6px}
 .dev-inv-collapse{background:#8b8b8b;border:2px solid #373737;border-top-color:#fff;border-left-color:#fff;color:#111;width:26px;height:26px;padding:0;font-size:.7rem;flex:0 0 auto}
 .dev-inv-title{font-size:.85rem;white-space:nowrap}
@@ -527,9 +527,9 @@ select:disabled {
 .dev-inv-hint{display:none}
 .dev-inv-grid{grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(4,1fr);gap:3px}
 .dev-inv-slot{font-size:.9rem}
-.dev-inv-slot .piece{font-size:1.15rem}
+.dev-inv-slot .piece{font-size:1.3rem}
 .dev-inv-slot img{width:82%;height:82%}
-.dev-inv-abbrev{font-size:.82rem}
+.dev-inv-abbrev{font-size:.92rem}
 .dev-inv-sub{font-size:.5rem}
 .dev-inv-empty{background:#7d7d7d;cursor:default;opacity:.75}
 .dev-inv-empty::after{content:"";width:40%;height:40%;border:1px dashed #5a5a5a}
@@ -547,4 +547,19 @@ select:disabled {
   .dev-bar{left:6px;width:48px;padding:8px 4px}
   .dev-inventory{right:6px;width:210px;top:auto;bottom:6px;transform:none;max-height:46vh;overflow-y:auto}
   .dev-inv-grid{gap:2px}
+}
+
+/* Draggable inventory: grab the header to move it anywhere */
+.dev-inv-header{cursor:grab;touch-action:none;user-select:none}
+.dev-inv-header:active{cursor:grabbing}
+.dev-inv-header button,.dev-inv-header select,.dev-inv-header input{cursor:pointer}
+.dev-inv-header select{cursor:pointer}
+.dev-inventory.dragging{box-shadow:0 14px 34px rgba(0,0,0,.65)}
+.dev-inventory.dragging .dev-inv-body{pointer-events:none}
+@media(max-width:1100px){
+  .dev-inventory{width:272px}
+}
+@media(max-width:820px){
+  .dev-bar{left:6px;width:112px;padding:8px 6px}
+  .dev-inventory{right:6px;width:240px}
 }
