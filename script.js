@@ -1,9 +1,9 @@
 const PIECE_SYMBOLS = {
-  w: { K: "♔", Q: "♕", R: "♖", B: "♗", N: "♘", P: "♙", C:"C", H:"H", S:"S", V:"V", J:"J", M:"M", L:"L", X:"" },
-  b: { K: "♚", Q: "♛", R: "♜", B: "♝", N: "♞", P: "♟", C:"C", H:"H", S:"S", V:"V", J:"J", M:"M", L:"L", X:"" },
-  r: { K: "♔", Q: "♕", R: "♖", B: "♗", N: "♘", P: "♙", C:"C", H:"H", S:"S", V:"V", J:"J", M:"M", L:"L", X:"" },
-  g: { K: "♚", Q: "♛", R: "♜", B: "♝", N: "♞", P: "♟", C:"C", H:"H", S:"S", V:"V", J:"J", M:"M", L:"L", X:"" },
-  u: { K: "♔", Q: "♕", R: "♖", B: "♗", N: "♘", P: "♙", C:"C", H:"H", S:"S", V:"V", J:"J", M:"M", L:"L", X:"" }
+  w: { K: "♔", Q: "♕", R: "♖", B: "♗", N: "♘", P: "♙", C:"C", H:"H", S:"S", V:"V", J:"J", M:"M", X:"" },
+  b: { K: "♚", Q: "♛", R: "♜", B: "♝", N: "♞", P: "♟", C:"C", H:"H", S:"S", V:"V", J:"J", M:"M", X:"" },
+  r: { K: "♔", Q: "♕", R: "♖", B: "♗", N: "♘", P: "♙", C:"C", H:"H", S:"S", V:"V", J:"J", M:"M", X:"" },
+  g: { K: "♚", Q: "♛", R: "♜", B: "♝", N: "♞", P: "♟", C:"C", H:"H", S:"S", V:"V", J:"J", M:"M", X:"" },
+  u: { K: "♔", Q: "♕", R: "♖", B: "♗", N: "♘", P: "♙", C:"C", H:"H", S:"S", V:"V", J:"J", M:"M", X:"" }
 };
 
 let BOARD_W = 8, BOARD_H = 8; // changed by Dev Mode board-size buttons (8x8=64, 8x16=128, 16x16=256)
@@ -22,7 +22,6 @@ const CUSTOM_PIECES = {
   V:{img:"humvee.png", name:"Humvee"},
   J:{img:"juliuscaesar.png", name:"Julius Caesar"},
   M:{img:"megatron.png", name:"Megatron", footprint:[[0,0],[0,1],[1,0],[1,1]]},
-  L:{img:"nukelauncher.png", name:"The Dictator"}
 };
 function teamsOnBoard(bd){ const s=new Set(); for(const row of bd) for(const p of row) if(p) s.add(p.color); return TEAM_ORDER.filter(c=>s.has(c)); }
 // ---- Multi-square pieces: one piece, many squares ----
@@ -175,7 +174,7 @@ function hullOffsets(type){ const f=CUSTOM_PIECES[type]&&CUSTOM_PIECES[type].foo
 // AI Piece Values & Piece-Square Tables (from White's perspective, row 0 = rank 8)
 const PIECE_VALUES = {
   P: 100, N: 320, B: 330, R: 500, Q: 900, K: 20000,
-  C: 420, H: 520, S: 1300, V: 360, J: 650, M: 1100, L: 480, X: 0
+  C: 420, H: 520, S: 1300, V: 360, J: 650, M: 1100, X: 0
 };
 
 const PST = {
@@ -276,7 +275,6 @@ const deployBtnEl = document.getElementById("deploy-btn");
 const superlaserBtnEl = document.getElementById("superlaser-btn");
 const hellfireBtnEl = document.getElementById("hellfire-btn");
 const artilleryBtnEl = document.getElementById("artillery-btn");
-const nukeBtnEl = document.getElementById("nuke-btn");
 const megatronPawnBtnEl = document.getElementById("megatron-pawn-btn");
 const megatronHorseBtnEl = document.getElementById("megatron-horse-btn");
 const megatronReturnBtnEl = document.getElementById("megatron-return-btn");
@@ -431,7 +429,7 @@ function isSquareAttacked(srcBoard, targetR, targetC, byColor) {
     const kr = targetR + dr, kc = targetC + dc;
     if (inBounds(kr, kc)) {
       const p = srcBoard[kr][kc];
-      if (p && p.color === byColor && ["K","J","V","S","L"].includes(effectiveTypeAt(srcBoard, kr, kc, p))) return true;
+      if (p && p.color === byColor && ["K","J","V","S"].includes(effectiveTypeAt(srcBoard, kr, kc, p))) return true;
     }
   }
   for (let dr=-1; dr<=1; dr++) for (let dc=-1; dc<=1; dc++) {
@@ -595,16 +593,6 @@ function generatePseudoMoves(srcBoard, r, c, rights, epTarget, allowCastle=true)
     }
   } else if (effType === "J") {
     // JULIUS CAESAR: steps 1 square like a King. Any friendly Pawn directly beside him moves like a Queen (until that Pawn moves).
-    for (let dr=-1; dr<=1; dr++) for (let dc=-1; dc<=1; dc++) {
-      if (!dr && !dc) continue;
-      const nr = r + dr, nc = c + dc;
-      if (!inBounds(nr, nc)) continue;
-      const target = srcBoard[nr][nc];
-      if (stepOk(target)) moves.push({ from: { r, c }, to: { r: nr, c: nc }, isCapture: isCap(target) });
-    }
-  } else if (effType === "L") {
-    // THE DICTATOR: slow-moving — steps 1 square like a King. Its real
-    // power is the nuclear strike (button): a 3x3 blast anywhere on the board.
     for (let dr=-1; dr<=1; dr++) for (let dc=-1; dc<=1; dc++) {
       if (!dr && !dc) continue;
       const nr = r + dr, nc = c + dc;
@@ -1133,7 +1121,6 @@ function finalizeMove(move, promotionType = "Q") {
       if (q.superlaserCd > 0) q.superlaserCd--;
       if (q.hellfireCd > 0) q.hellfireCd--;
       if (q.artilleryCd > 0) q.artilleryCd--;
-      if (q.nukeCd > 0) q.nukeCd--;
     }
   }
 
@@ -1362,8 +1349,7 @@ function finishSpecialAction(color, label, cooldownPiece = null, capturedCount =
       if (p.superlaserCd > 0) p.superlaserCd--;
       if (p.hellfireCd > 0) p.hellfireCd--;
       if (p.artilleryCd > 0) p.artilleryCd--;
-      if (p.nukeCd > 0) p.nukeCd--;
-    }
+      }
   }
   if (cooldownPiece) {
     if (cooldownField) cooldownPiece[cooldownField] = cooldownTurns; // Hellfire (3) / artillery (4)
@@ -1522,118 +1508,6 @@ function startArtilleryMode(){
   renderBoard();
 }
 
-// ---------- The Dictator: 3x3 nuclear strike ----------
-// Pick ANY square on the board as ground zero: everything in the 3x3 around it
-// is vaporized — YOUR pieces too (friendly fire is real). Kings and heroes
-// (Star Destroyer, Megatron) survive, like with every other special attack.
-// Rules: ground zero must be 2+ squares from the launcher (it can't nuke
-// itself), the blast must hit at least one enemy, and it can't leave your own
-// King in check. Cooldown: 6 of the launcher's own team's turns.
-const NUKE_COOLDOWN = 6;
-function nukeBlastCells(centerR, centerC){
-  const cells = [];
-  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
-    const r = centerR + dr, c = centerC + dc;
-    if (inBounds(r, c)) cells.push({ r, c });
-  }
-  return cells;
-}
-// Returns { victims:[{r,c,piece}], enemyValue, friendlyValue } for a legal strike, else null.
-function getNukeStrike(srcBoard, lr, lc, centerR, centerC, launcher){
-  if (!inBounds(centerR, centerC)) return null;
-  if (Math.max(Math.abs(centerR - lr), Math.abs(centerC - lc)) < 2) return null; // launcher would be inside its own blast
-  const seen = new Set();
-  const victims = [];
-  let enemyValue = 0, friendlyValue = 0, enemies = 0;
-  for (const cell of nukeBlastCells(centerR, centerC)) {
-    if (!srcBoard[cell.r][cell.c]) continue;
-    const hit = resolvePieceAt(srcBoard, cell.r, cell.c);
-    if (!hit) continue;
-    const key = hit.r + "," + hit.c;
-    if (seen.has(key)) continue; // a ship covering several blast squares counts once
-    seen.add(key);
-    if (hit.piece.type === "K" || hit.piece.type === "X" || isHeroPiece(hit.piece)) continue; // Kings & heroes survive
-    if (hit.r === lr && hit.c === lc) continue;
-    victims.push(hit);
-    const val = PIECE_VALUES[hit.piece.type] || 0;
-    if (hit.piece.color === launcher.color) friendlyValue += val;
-    else { enemyValue += val; enemies++; }
-  }
-  if (!enemies) return null; // must hit at least one enemy
-  const after = cloneBoard(srcBoard);
-  for (const v of victims) after[v.r][v.c] = null;
-  if (isInCheck(after, launcher.color)) return null; // can't blow open (or ignore a check on) your own King
-  return { victims, enemyValue, friendlyValue };
-}
-function getNukeTargets(r, c, launcher){
-  const out = [];
-  for (let rr = 0; rr < BOARD_H; rr++) for (let cc = 0; cc < BOARD_W; cc++) {
-    if (getNukeStrike(board, r, c, rr, cc, launcher)) out.push({ r: rr, c: cc });
-  }
-  return out;
-}
-function doNukeLaunch(lr, lc, centerR, centerC, animate = true){
-  const launcher = board[lr] && board[lr][lc];
-  if (!launcher || launcher.type !== "L" || launcher.color !== turn) return false;
-  if ((launcher.nukeCd || 0) > 0) return false;
-  const strike = getNukeStrike(board, lr, lc, centerR, centerC, launcher);
-  if (!strike) return false;
-  if (animate) animateNuke({ r: lr, c: lc }, { r: centerR, c: centerC }, launcher, strike.victims);
-  let lostOwn = 0;
-  for (const v of strike.victims) {
-    // A rook vaporized on its home corner takes that castling right with it.
-    if (v.piece.type === "R") {
-      if (v.r === BOARD_H - 1 && v.c === 0) castlingRights.wQ = false;
-      if (v.r === BOARD_H - 1 && v.c === BOARD_W - 1) castlingRights.wK = false;
-      if (v.r === 0 && v.c === 0) castlingRights.bQ = false;
-      if (v.r === 0 && v.c === BOARD_W - 1) castlingRights.bK = false;
-    }
-    removePieceEverywhere(v.piece);
-    if (v.piece.color === launcher.color) { lostOwn++; continue; } // friendly losses aren't captures
-    if (!captured[launcher.color]) captured[launcher.color] = [];
-    captured[launcher.color].push(v.piece);
-  }
-  const total = strike.victims.length;
-  const msg = `☢️ NUCLEAR STRIKE on ${coordToAlgebraic(centerR, centerC)} — ${total} piece${total === 1 ? "" : "s"} vaporized${lostOwn ? ` (${lostOwn} of them yours)` : ""}.`;
-  setStatus(msg, true);
-  invalidateHeroCache();
-  finishSpecialAction(launcher.color, "L☢" + coordToAlgebraic(centerR, centerC), launcher, total, { from: { r: lr, c: lc }, to: { r: centerR, c: centerC }, fromFootprint: [{ r: lr, c: lc }] }, "nukeCd", NUKE_COOLDOWN);
-  // Keep the strike report on screen (unless it's check/mate, or the AI took over the status line).
-  if (!gameOver && !aiThinking && !statusEl.classList.contains("alert")) {
-    setStatus(`${msg} ${TEAM_NAME[turn] || turn} to move.`, true);
-    sendOnlineSync();
-  }
-  return true;
-}
-function startNukeMode(){
-  if (!selectedSquare) return;
-  const launcher = board[selectedSquare.r] && board[selectedSquare.r][selectedSquare.c];
-  if (!launcher || launcher.type !== "L" || launcher.color !== turn || (launcher.nukeCd || 0) > 0) return;
-  if (!getNukeTargets(selectedSquare.r, selectedSquare.c, launcher).length) {
-    setStatus("☢️ No legal target right now — the blast must hit an enemy, land 2+ squares away, and not leave your King in check.", true);
-    return;
-  }
-  specialMode = "nuke";
-  setStatus("☢️ NUKE ARMED — click ground zero (yellow squares). The 3×3 blast destroys EVERYTHING there, your pieces too. Kings and heroes survive.", true);
-  renderBoard();
-}
-// Desktop hover: tint the 3x3 blast zone around the square under the mouse.
-function clearNukePreview(){
-  for (const el of boardEl.querySelectorAll(".nuke-zone")) el.classList.remove("nuke-zone");
-}
-function previewNukeZone(centerR, centerC){
-  clearNukePreview();
-  if (specialMode !== "nuke" || !selectedSquare) return;
-  const launcher = board[selectedSquare.r] && board[selectedSquare.r][selectedSquare.c];
-  if (!launcher || !getNukeStrike(board, selectedSquare.r, selectedSquare.c, centerR, centerC, launcher)) return;
-  for (const cell of nukeBlastCells(centerR, centerC)) {
-    const displayR = flipped ? BOARD_H - 1 - cell.r : cell.r;
-    const displayC = flipped ? BOARD_W - 1 - cell.c : cell.c;
-    const sq = boardEl.children[displayR * BOARD_W + displayC];
-    if (sq) sq.classList.add("nuke-zone");
-  }
-}
-
 // ---------- Shared special-attack animation helpers ----------
 function explodeAt(x, y, scale){
   try {
@@ -1735,131 +1609,6 @@ function animateArtillery(from, to, cannon, targetPiece){
 // Every effect lives in a layer that FOLLOWS the board, so it stays on ground
 // zero even when the page layout shifts (e.g. the Launch button hiding).
 // The doomed pieces are shown as "ghosts" until the missile actually lands.
-function animateNuke(from, center, launcher, victims){
-  try {
-    const wrapper = boardEl && boardEl.parentElement;
-    if (!wrapper) return;
-    const base = wrapper.getBoundingClientRect();
-    const local = (rect) => rect && { left: rect.left - base.left, top: rect.top - base.top, right: rect.right - base.left, bottom: rect.bottom - base.top, width: rect.width, height: rect.height };
-    const sourceRect = local(getPieceVisualRect(from.r, from.c, launcher));
-    const centerRect = local(getLogicalCellRect(center.r, center.c));
-    const zoneRects = nukeBlastCells(center.r, center.c).map(cell => local(getLogicalCellRect(cell.r, cell.c))).filter(Boolean);
-    if (!sourceRect || !centerRect || !zoneRects.length) return;
-    const zl = Math.min(...zoneRects.map(x => x.left)), zt = Math.min(...zoneRects.map(x => x.top));
-    const zr = Math.max(...zoneRects.map(x => x.right)), zb = Math.max(...zoneRects.map(x => x.bottom));
-    const x1 = (sourceRect.left + sourceRect.right) / 2, y1 = (sourceRect.top + sourceRect.bottom) / 2;
-    const x2 = (centerRect.left + centerRect.right) / 2, y2 = (centerRect.top + centerRect.bottom) / 2;
-    const sq = centerRect.width;
-    const midX = (x1 + x2) / 2, peakY = Math.min(y1, y2) - Math.max(220, sq * 4);
-    const dir = x2 >= x1 ? 1 : -1;
-    const reduceMotion = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const FLIGHT = 1300, TOTAL = FLIGHT + 2500;
-
-    // Effects layer pinned to the board's top-left corner, re-pinned every frame.
-    const layer = document.createElement("div");
-    layer.className = "nuke-fx-layer";
-    document.body.appendChild(layer);
-    let alive = true;
-    const pin = () => {
-      if (!alive) return;
-      const r = wrapper.getBoundingClientRect();
-      layer.style.left = r.left + "px"; layer.style.top = r.top + "px";
-      requestAnimationFrame(pin);
-    };
-    pin();
-    setTimeout(() => { alive = false; layer.remove(); }, TOTAL);
-    const fx = (cls, style) => { const el = document.createElement("div"); el.className = cls; Object.assign(el.style, style || {}); layer.appendChild(el); return el; };
-
-    // Ghosts of the pieces about to be vaporized (the real ones are already gone from the board)
-    const ghosts = [];
-    for (const v of (victims || [])) {
-      const rect = local(getLogicalCellRect(v.r, v.c));
-      if (!rect) continue;
-      const g = fx("nuke-ghost", { left: rect.left + "px", top: rect.top + "px", width: rect.width + "px", height: rect.height + "px" });
-      const p = v.piece;
-      if (CUSTOM_PIECES[p.type]) {
-        const img = document.createElement("img");
-        img.src = CUSTOM_PIECES[p.type].img; img.alt = ""; img.draggable = false;
-        g.appendChild(img);
-      } else {
-        const span = document.createElement("span");
-        span.className = `piece ${TEAM_CLASS[p.color] || "white"}`;
-        span.textContent = (PIECE_SYMBOLS[p.color] && PIECE_SYMBOLS[p.color][p.type]) || p.type;
-        span.style.fontSize = Math.floor(rect.width * 0.72) + "px";
-        g.appendChild(span);
-      }
-      ghosts.push(g);
-    }
-
-    // Missile + smoke trail
-    const missile = fx("nuke-missile", { left: x1 + "px", top: y1 + "px", width: Math.max(30, sq * 0.75) + "px", height: Math.max(10, sq * 0.22) + "px" });
-    const flight = missile.animate([
-      { left: x1 + "px", top: y1 + "px", transform: "translate(-50%,-50%) rotate(-90deg)", offset: 0 },
-      { left: midX + "px", top: peakY + "px", transform: `translate(-50%,-50%) rotate(${dir > 0 ? 0 : -180}deg)`, offset: 0.5 },
-      { left: x2 + "px", top: y2 + "px", transform: `translate(-50%,-50%) rotate(${dir > 0 ? 90 : -270}deg)`, offset: 1 }
-    ], { duration: FLIGHT, easing: "ease-in", fill: "forwards" });
-    flight.onfinish = () => missile.remove();
-    for (let i = 1; i <= 9; i++) {
-      const t = i / 10;
-      const px = t < 0.5 ? x1 + (midX - x1) * t * 2 : midX + (x2 - midX) * (t - 0.5) * 2;
-      const py = t < 0.5 ? y1 + (peakY - y1) * t * 2 : peakY + (y2 - peakY) * (t - 0.5) * 2;
-      const puff = fx("nuke-smoke", { left: px + "px", top: py + "px", opacity: "0" });
-      puff.animate([
-        { transform: "translate(-50%,-50%) scale(0.4)", opacity: 0.75 },
-        { transform: "translate(-50%,-50%) scale(2.6)", opacity: 0 }
-      ], { duration: 1100, delay: FLIGHT * Math.pow(t, 1.6), easing: "ease-out" });
-    }
-
-    setTimeout(() => {
-      for (const g of ghosts) g.remove();
-      const now = wrapper.getBoundingClientRect();
-      // Flash (skipped for reduced-motion users) — full screen, so it lives on body
-      if (!reduceMotion) {
-        const flash = document.createElement("div");
-        flash.className = "nuke-flash";
-        flash.style.setProperty("--x", (now.left + x2) + "px"); flash.style.setProperty("--y", (now.top + y2) + "px");
-        document.body.appendChild(flash);
-        flash.animate([{ opacity: 0.8 }, { opacity: 0 }], { duration: 650, easing: "ease-out", fill: "forwards" });
-        setTimeout(() => flash.remove(), 700);
-      }
-      // The 3x3 zone glows and burns out
-      const glow = fx("nuke-zone-glow", { left: zl + "px", top: zt + "px", width: (zr - zl) + "px", height: (zb - zt) + "px" });
-      glow.animate([{ opacity: 1 }, { opacity: 0.9, offset: 0.4 }, { opacity: 0 }], { duration: 1700, easing: "ease-out", fill: "forwards" });
-      // Fireball
-      const fbSize = (zr - zl) * 1.15;
-      const fireball = fx("nuke-fireball", { left: x2 + "px", top: y2 + "px", width: fbSize + "px", height: fbSize + "px" });
-      fireball.animate([
-        { transform: "translate(-50%,-50%) scale(0.1)", opacity: 1 },
-        { transform: "translate(-50%,-50%) scale(1.1)", opacity: 1, offset: 0.35 },
-        { transform: "translate(-50%,-50%) scale(1.25)", opacity: 0 }
-      ], { duration: 1200, easing: "ease-out", fill: "forwards" });
-      // Shockwave
-      const ring = fx("nuke-shockwave", { left: x2 + "px", top: y2 + "px", width: fbSize + "px", height: fbSize + "px" });
-      ring.animate([
-        { transform: "translate(-50%,-50%) scale(0.2)", opacity: 1 },
-        { transform: "translate(-50%,-50%) scale(3.2)", opacity: 0 }
-      ], { duration: 1000, easing: "ease-out", fill: "forwards" });
-      // Mushroom cloud: stem grows up from ground zero, cap rises and spreads
-      const stemW = sq * 0.7, stemH = sq * 2.4;
-      const stem = fx("nuke-cloud-stem", { left: (x2 - stemW / 2) + "px", top: (y2 - stemH) + "px", width: stemW + "px", height: stemH + "px" });
-      stem.animate([
-        { transform: "scaleY(0.05)", opacity: 0.95 },
-        { transform: "scaleY(1)", opacity: 0.9, offset: 0.4 },
-        { transform: "scaleY(1.05)", opacity: 0 }
-      ], { duration: 2300, easing: "ease-out", fill: "forwards" });
-      const capW = sq * 2.8, capH = sq * 1.5;
-      const cap = fx("nuke-cloud-cap", { left: x2 + "px", top: y2 + "px", width: capW + "px", height: capH + "px" });
-      cap.animate([
-        { transform: "translate(-50%,-50%) scale(0.2)", opacity: 0.95 },
-        { transform: `translate(-50%, calc(-50% - ${stemH}px)) scale(1)`, opacity: 0.95, offset: 0.4 },
-        { transform: `translate(-50%, calc(-50% - ${stemH * 1.12}px)) scale(1.2)`, opacity: 0 }
-      ], { duration: 2300, easing: "ease-out", fill: "forwards" });
-      // Embers + extra-hard shake
-      explodeAt(now.left + x2, now.top + y2, 2.4);
-      if (!reduceMotion) { wrapper.classList.add("board-shake-big"); setTimeout(() => wrapper.classList.remove("board-shake-big"), 650); }
-    }, FLIGHT);
-  } catch (e) { /* an effect glitch must never break the strike */ }
-}
 function updateSpecialButtons(){
   const sel = selectedSquare && board[selectedSquare.r] ? board[selectedSquare.r][selectedSquare.c] : null;
   const active = !!sel && sel.color === turn && !gameOver && !pendingPromotion && !aiThinking;
@@ -1888,15 +1637,6 @@ function updateSpecialButtons(){
       const cd = sel.artilleryCd || 0;
       artilleryBtnEl.disabled = cd > 0;
       artilleryBtnEl.textContent = cd > 0 ? `⏳ Artillery recharging (${cd})` : "💣 Artillery Fire";
-    }
-  }
-  if (nukeBtnEl) {
-    const showNuke = active && sel.type === "L";
-    nukeBtnEl.classList.toggle("hidden", !showNuke);
-    if (showNuke) {
-      const cd = sel.nukeCd || 0;
-      nukeBtnEl.disabled = cd > 0;
-      nukeBtnEl.textContent = cd > 0 ? `⏳ Nuke reloading (${cd})` : "☢️ Launch Nuke";
     }
   }
   const isMegatron = active && (sel.type === "M" || sel.disguiseBase === "M");
@@ -1995,19 +1735,6 @@ function chooseBestAISpecial(aiColor){
       if (!bestLaser || value > bestLaser.value) bestLaser = { kind: "laser", sr: r, sc: c, tr: t.r, tc: t.c, value };
     }
   }
-  // Nuke: net value = enemy pieces destroyed minus its own pieces caught in the blast.
-  let bestNuke = null;
-  for (let r = 0; r < BOARD_H; r++) for (let c = 0; c < BOARD_W; c++) {
-    const p = board[r][c];
-    if (!p || p.color !== aiColor || p.type !== "L" || (p.nukeCd || 0) > 0) continue;
-    for (let rr = 0; rr < BOARD_H; rr++) for (let cc = 0; cc < BOARD_W; cc++) {
-      const strike = getNukeStrike(board, r, c, rr, cc, p);
-      if (!strike) continue;
-      const value = strike.enemyValue - strike.friendlyValue;
-      if (!bestNuke || value > bestNuke.value) bestNuke = { kind: "nuke", sr: r, sc: c, tr: rr, tc: cc, value };
-    }
-  }
-  if (bestNuke && bestNuke.value >= 600 && !(bestLaser && bestLaser.value > bestNuke.value)) return bestNuke; // two minors / rook+pawn or better
   if (bestLaser && bestLaser.value >= 500) return bestLaser; // worth a whole turn: rook-or-better, or any hero
   let bestArtillery = null;
   for (let r = 0; r < BOARD_H; r++) for (let c = 0; c < BOARD_W; c++) {
@@ -2051,7 +1778,6 @@ function executeAISpecial(aiColor, spec){
   if (spec.kind === "laser") return doSuperlaserFire(spec.sr, spec.sc, spec.tr, spec.tc, false);
   if (spec.kind === "hellfire") return doHellfireFire(spec.sr, spec.sc, spec.tr, spec.tc, false);
   if (spec.kind === "artillery") return doArtilleryFire(spec.sr, spec.sc, spec.tr, spec.tc, false);
-  if (spec.kind === "nuke") return doNukeLaunch(spec.sr, spec.sc, spec.tr, spec.tc, true); // you get to watch it land
   if (spec.kind === "restore") return doMegatronRestore(spec.r, spec.c);
   if (spec.kind === "disguise") return doMegatronDisguise(spec.r, spec.c, spec.disguiseType);
   return false;
@@ -2076,7 +1802,6 @@ function handleSquareClick(r, c, evt) {
       if (specialMode === "superlaser" && actor.type === "S") fired = doSuperlaserFire(sr, sc, r, c, true);
       else if (specialMode === "hellfire" && actor.type === "H") fired = doHellfireFire(sr, sc, r, c, true);
       else if (specialMode === "artillery" && actor.type === "C") fired = doArtilleryFire(sr, sc, r, c, true);
-      else if (specialMode === "nuke" && actor.type === "L") fired = doNukeLaunch(sr, sc, r, c, true);
     }
     if (fired) return;
     specialMode = null;
@@ -2145,12 +1870,6 @@ function renderBoard() {
     else if (actor && actor.type === "H" && specialMode === "hellfire") for (const t of getHellfireTargets(selectedSquare.r, selectedSquare.c, actor)) laserTargetSet.add(t.r + "," + t.c);
     else if (actor && actor.type === "C" && specialMode === "artillery") for (const t of getArtilleryTargets(selectedSquare.r, selectedSquare.c, actor)) laserTargetSet.add(t.r + "," + t.c);
   }
-  const nukeTargetSet = new Set();
-  if (specialMode === "nuke" && selectedSquare) {
-    const actor = board[selectedSquare.r] && board[selectedSquare.r][selectedSquare.c];
-    if (actor && actor.type === "L") for (const t of getNukeTargets(selectedSquare.r, selectedSquare.c, actor)) nukeTargetSet.add(t.r + "," + t.c);
-  }
-
   boardEl.style.gridTemplateColumns = `repeat(${BOARD_W}, 1fr)`;
   boardEl.style.gridTemplateRows = `repeat(${BOARD_H}, 1fr)`;
   // WHY THE BOARD STRETCHED: the wrapper was width:100% with aspect-ratio W/H,
@@ -2211,12 +1930,6 @@ function renderBoard() {
         sq.classList.add(legalTarget.isCapture ? "legal-capture" : "legal-move");
       }
       if (laserTargetSet.has(r + "," + c)) sq.classList.add("laser-target");
-      if (nukeTargetSet.has(r + "," + c)) sq.classList.add("nuke-target");
-      if (specialMode === "nuke") {
-        sq.addEventListener("mouseenter", () => previewNukeZone(r, c));
-        sq.addEventListener("mouseleave", clearNukePreview);
-      }
-
       if (displayC === 0) {
         const rankLabel = document.createElement("span");
         rankLabel.className = "coord-rank";
@@ -2370,7 +2083,6 @@ if (deployBtnEl) deployBtnEl.addEventListener("click", deployHumveePawns);
 if (superlaserBtnEl) superlaserBtnEl.addEventListener("click", startSuperlaserMode);
 if (hellfireBtnEl) hellfireBtnEl.addEventListener("click", startHellfireMode);
 if (artilleryBtnEl) artilleryBtnEl.addEventListener("click", startArtilleryMode);
-if (nukeBtnEl) nukeBtnEl.addEventListener("click", startNukeMode);
 if (megatronPawnBtnEl) megatronPawnBtnEl.addEventListener("click", ()=>useMegatronDisguise("P"));
 if (megatronHorseBtnEl) megatronHorseBtnEl.addEventListener("click", ()=>useMegatronDisguise("N"));
 if (megatronReturnBtnEl) megatronReturnBtnEl.addEventListener("click", restoreMegatron);
@@ -2883,7 +2595,7 @@ function fillTypeSelect(sel, includeEmpty){
   if(includeEmpty) sel.appendChild(new Option("Normal (its own type)",""));
   for(const t of ["P","N","B","R","Q","K"]) sel.appendChild(new Option({P:"Pawn ♟",N:"Knight ♞",B:"Bishop ♝",R:"Rook ♜",Q:"Queen ♛",K:"King ♚"}[t], t));
   // Dev-only heroes (only via Dev Mode)
-  for(const t of ["C","H","S","V","J","M","L"]) sel.appendChild(new Option({C:"Cannon 💣 (Dev)",H:"Helicopter 🚁 (Dev)",S:"Star Destroyer 🛸 (Dev, 3x2)",V:"Humvee 🚙 (Dev)",J:"Julius Caesar 👑 (Dev)",M:"Megatron 🤖 (Dev, 2x2)",L:"The Dictator ☢️ (Dev)"}[t], t));
+  for(const t of ["C","H","S","V","J","M"]) sel.appendChild(new Option({C:"Cannon 💣 (Dev)",H:"Helicopter 🚁 (Dev)",S:"Star Destroyer 🛸 (Dev, 3x2)",V:"Humvee 🚙 (Dev)",J:"Julius Caesar 👑 (Dev)",M:"Megatron 🤖 (Dev, 2x2)"}[t], t));
 }
 // Multi-square ships: (re)build the invisible hull pieces around an anchor
 function syncHulls(r, c){

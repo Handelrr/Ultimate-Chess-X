@@ -462,23 +462,5 @@ select:disabled {
 .online-env-warning{background:#3a2a12;border:1px solid #ffb84d;color:#ffd88f;border-radius:8px;padding:10px 12px;font-size:.88rem;margin:8px 0}
 .online-diagnostics{font-size:.8rem;color:var(--muted);min-height:1.2em}
 
-/* ---------- The Dictator: 3x3 nuclear strike ---------- */
-.nuke-btn{background:linear-gradient(135deg,#1c1a05,#4a4000 55%,#111);border-color:#ffd400;color:#ffe14d;box-shadow:0 0 12px rgba(255,212,0,.35)}
-.square.nuke-target{outline:3px dashed #ffd400;outline-offset:-4px;box-shadow:inset 0 0 14px rgba(255,212,0,.55)}
-.square.nuke-zone{box-shadow:inset 0 0 0 999px rgba(255,70,0,.42)}
-.nuke-missile{position:fixed;width:36px;height:12px;z-index:99999;pointer-events:none;border-radius:3px 999px 999px 3px;background:linear-gradient(90deg,#555 0%,#ddd 18%,#fff 55%,#e02020 78%,#a00000 100%);box-shadow:0 0 8px 2px rgba(255,200,80,.8)}
-.nuke-missile::before{content:"";position:absolute;right:100%;top:50%;width:24px;height:8px;transform:translateY(-50%);border-radius:999px 0 0 999px;background:linear-gradient(90deg,transparent,#ff6a00 40%,#ffe680);filter:blur(1px)}
-.nuke-smoke{position:fixed;width:22px;height:22px;z-index:99998;pointer-events:none;border-radius:50%;background:rgba(220,220,220,.6);filter:blur(5px)}
-.nuke-flash{position:fixed;inset:0;z-index:100000;pointer-events:none;background:radial-gradient(circle at var(--x,50%) var(--y,50%),#fff 0%,rgba(255,250,220,.9) 30%,rgba(255,220,150,.55) 100%)}
-.nuke-zone-glow{position:fixed;z-index:99998;pointer-events:none;border-radius:6px;background:radial-gradient(circle,rgba(255,240,180,.95) 0%,rgba(255,140,0,.85) 45%,rgba(200,30,0,.65) 100%);box-shadow:0 0 30px 10px rgba(255,110,0,.7)}
-.nuke-fireball{position:fixed;z-index:99999;pointer-events:none;border-radius:50%;background:radial-gradient(circle,#fff 0%,#fff6b0 18%,#ffb300 42%,#ff4d00 68%,rgba(140,20,0,.85) 85%,transparent 100%)}
-.nuke-shockwave{position:fixed;z-index:99999;pointer-events:none;border-radius:50%;border:6px solid rgba(255,235,180,.9);box-shadow:0 0 24px 8px rgba(255,160,40,.6),inset 0 0 24px 8px rgba(255,160,40,.4)}
-.nuke-cloud-stem{position:fixed;z-index:99999;pointer-events:none;border-radius:40% 40% 20% 20%;background:linear-gradient(180deg,#ffcf7a,#e0701e 45%,#7a3a18);transform-origin:50% 100%;filter:blur(1px)}
-.nuke-cloud-cap{position:fixed;z-index:99999;pointer-events:none;border-radius:50%;background:radial-gradient(ellipse at 50% 60%,#fff1b8 0%,#ffb347 30%,#e0621b 60%,rgba(110,50,30,.9) 85%,transparent 100%);filter:blur(1px)}
 .board-shake-big{animation:board-shake-big .6s linear}
 @keyframes board-shake-big{0%,100%{transform:translate(0,0)}10%{transform:translate(-10px,5px)}20%{transform:translate(9px,-6px)}30%{transform:translate(-8px,-4px)}40%{transform:translate(8px,5px)}55%{transform:translate(-5px,3px)}70%{transform:translate(4px,-3px)}85%{transform:translate(-2px,1px)}}
-.nuke-fx-layer{position:fixed;left:0;top:0;width:0;height:0;overflow:visible;z-index:99999;pointer-events:none}
-.nuke-fx-layer>*{position:absolute}
-.nuke-ghost{display:flex;align-items:center;justify-content:center;pointer-events:none}
-.nuke-ghost img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 1px 1px rgba(0,0,0,.6))}
-.nuke-ghost .piece{line-height:1}
