@@ -1047,7 +1047,55 @@ function formatAlgebraicNotation(move, piece, capturedPiece, promotionType, give
   return notation;
 }
 
-function finalizeMove(move, promotionType = "Q") {
+
+// ===== Chess.com-like piece slide animation =====
+let pieceAnimating=false;
+function animatePieceMove(move, promotionType, done){
+  const movingPiece = board[move.from.r] && board[move.from.r][move.from.c];
+  if(!movingPiece || !piecesLayerEl || window.matchMedia("(prefers-reduced-motion: reduce)").matches){ done(); return; }
+  const cellW = 100/BOARD_W, cellH = 100/BOARD_H;
+  function disp(r, c, piece){
+    const fp = CUSTOM_PIECES[piece.type] && CUSTOM_PIECES[piece.type].footprint;
+    const wCells = fp ? Math.max(...fp.map(([fr, fc]) => fc)) + 1 : 1;
+    const hCells = fp ? Math.max(...fp.map(([fr, fc]) => fr)) + 1 : 1;
+    return { left:(flipped ? BOARD_W - c - wCells : c)*cellW, top:(flipped ? BOARD_H - r - hCells : r)*cellH, w:wCells*cellW, h:hCells*cellH };
+  }
+  const fromPos = disp(move.from.r, move.from.c, movingPiece);
+  const toPos = disp(move.to.r, move.to.c, movingPiece);
+  // Hide the real origin + destination pieces for the slide, so we never see two copies
+  const overlays = Array.from(piecesLayerEl.querySelectorAll(".overlay-piece"));
+  const near = (el, pos)=> Math.abs(parseFloat(el.style.left)-pos.left)<1 && Math.abs(parseFloat(el.style.top)-pos.top)<1;
+  const originEl = overlays.find(el=>near(el, fromPos));
+  const destEl = overlays.find(el=>near(el, toPos));
+  if(originEl) originEl.style.visibility="hidden";
+  if(destEl) destEl.style.visibility="hidden"; // captured piece vanishes like on chess.com
+  // Build the sliding clone from the moving piece (same rendering as renderBoard)
+  const clone=document.createElement("div");
+  clone.className="overlay-piece piece-anim-clone";
+  clone.style.left=fromPos.left+"%"; clone.style.top=fromPos.top+"%";
+  clone.style.width=fromPos.w+"%"; clone.style.height=fromPos.h+"%";
+  if(CUSTOM_PIECES[movingPiece.type]){
+    const img=document.createElement("img"); img.src=CUSTOM_PIECES[movingPiece.type].img; img.alt=""; img.draggable=false;
+    img.className="piece-img"+(fromPos.w>cellW*1.5?" wide-3":fromPos.w>cellW?" wide-2":"");
+    clone.appendChild(img);
+  } else {
+    const sp=document.createElement("span"); sp.className="piece "+(TEAM_CLASS[movingPiece.color]||"white");
+    sp.textContent=(PIECE_SYMBOLS[movingPiece.color]&&PIECE_SYMBOLS[movingPiece.color][movingPiece.type])||movingPiece.type;
+    clone.appendChild(sp);
+  }
+  piecesLayerEl.appendChild(clone);
+  // Force the browser to paint the clone at the start square before sliding it
+  void clone.offsetWidth;
+  clone.style.left=toPos.left+"%"; clone.style.top=toPos.top+"%";
+  pieceAnimating=true;
+  setTimeout(()=>{ try{ clone.remove(); }catch(_){} pieceAnimating=false; done(); }, 190);
+}
+function finalizeMove(move, promotionType = "Q"){
+  if(pieceAnimating) return;
+  animatePieceMove(move, promotionType, ()=> finalizeMoveImmediate(move, promotionType));
+}
+
+function finalizeMoveImmediate(move, promotionType = "Q") {
   const movingPiece = board[move.from.r][move.from.c];
   let capturedPiece = board[move.to.r][move.to.c];
 
@@ -1789,6 +1837,7 @@ function executeAISpecial(aiColor, spec){
 }
 
 function handleSquareClick(r, c, evt) {
+  if (pieceAnimating) return; // a slide is in progress — ignore clicks until it lands
   // Dev inventory armed (tap slot, then tap square): spawn instead of moving.
   if (devMode && devArmedType && !(evt && evt.shiftKey)) { spawnDevPieceAt(devArmedType, r, c); return; }
   // In Dev Mode, Shift+click edits/spawns. Plain clicks still MOVE normally.
@@ -2777,31 +2826,26 @@ function refreshAfterDevEdit(){
   sendOnlineSync(); // online: EVERY Dev Mode edit syncs to the other player
 }
 function updateDevStatus(){
-  if(devMode) setStatus("DEV MODE ON: Drag a piece from the inventory onto the board to spawn it. Shift+click a piece to edit it.", false);
+  if(devMode) setStatus("DEV MODE: Drag a piece from the inventory onto the board to spawn it. Shift+click a piece to edit it.", false);
 }
 document.addEventListener("keydown", (e)=>{ if(e.key==="Escape" && devArmedType){ devArmedType=null; if(devInvGridEl) devInvGridEl.querySelectorAll(".dev-inv-slot").forEach(el=>el.classList.remove("armed")); } });
 // Draggable inventory: drag by the header (or the ⠿ grip) to move it anywhere.
-// Uses mousedown/mousemove/mouseup on the DOCUMENT — the most reliable drag
-// pattern — plus a pointer-event fallback. A plain click (no movement) still
-// goes through to the button/select underneath.
+// Uses mousedown/mousemove/mouseup on the DOCUMENT. A plain click (no movement)
+// still goes through to the button/select underneath.
 (function(){
   const panel=document.getElementById("dev-inventory");
   const header=panel && panel.querySelector(".dev-inv-header");
   if(!panel || !header) return;
   let pending=null, active=false, suppressClick=false;
-  function startDrag(x, y){
-    pending={ startX:x, startY:y, dx:0, dy:0 };
-    active=false;
-  }
+  function startDrag(x, y){ pending={ startX:x, startY:y, dx:0, dy:0 }; active=false; }
   function moveDrag(x, y){
     if(!pending) return;
     if(!active){
-      if(Math.hypot(x-pending.startX, y-pending.startY)<3) return; // click, not a drag
+      if(Math.hypot(x-pending.startX, y-pending.startY)<3) return;
       active=true; suppressClick=true;
       const rect=panel.getBoundingClientRect();
       panel.style.left=rect.left+"px"; panel.style.top=rect.top+"px";
-      panel.style.right="auto"; panel.style.transform="none";
-      panel.style.position="fixed";
+      panel.style.right="auto"; panel.style.transform="none"; panel.style.position="fixed";
       pending.dx=x-rect.left; pending.dy=y-rect.top;
       panel.classList.add("dragging");
       document.body.style.userSelect="none";
@@ -2815,16 +2859,13 @@ document.addEventListener("keydown", (e)=>{ if(e.key==="Escape" && devArmedType)
     if(active) panel.classList.remove("dragging");
     pending=null; active=false; document.body.style.userSelect="";
   }
-  // Mouse (primary — works everywhere)
   header.addEventListener("mousedown", (e)=>{ if(e.button!==0) return; startDrag(e.clientX, e.clientY); });
   document.addEventListener("mousemove", (e)=> moveDrag(e.clientX, e.clientY));
   document.addEventListener("mouseup", endDrag);
-  // Touch / pen fallback
   header.addEventListener("pointerdown", (e)=>{ if(e.pointerType==="mouse") return; startDrag(e.clientX, e.clientY); });
   document.addEventListener("pointermove", (e)=>{ if(e.pointerType==="mouse") return; moveDrag(e.clientX, e.clientY); });
   document.addEventListener("pointerup", endDrag);
   document.addEventListener("pointercancel", endDrag);
-  // Swallow the click that fires after a real drag
   document.addEventListener("click", (e)=>{
     if(!suppressClick) return;
     suppressClick=false;
