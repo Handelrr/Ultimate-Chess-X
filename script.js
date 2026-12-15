@@ -257,6 +257,18 @@ let flipped = false;
 let pendingPromotion = null;
 let aiThinking = false;
 let aiTimeoutId = null;
+// AI personality: re-rolled every game so the same difficulty never plays identically.
+let aiStyle={ name:"Solid", capture:0, check:0, center:0, advance:0 };
+function rollAIStyle(){
+  const styles=[
+    { name:"Aggressive", capture:70, check:50, center:10, advance:15 },
+    { name:"Solid",      capture:20, check:20, center:30, advance:15 },
+    { name:"Positional", capture:10, check:10, center:60, advance:30 },
+    { name:"Tricky",     capture:40, check:60, center:20, advance:5 },
+    { name:"Chaotic",    capture:30, check:30, center:20, advance:20 },
+  ];
+  aiStyle = styles[Math.floor(Math.random()*styles.length)];
+}
 let devMode=false; let devEditing=null; let devSpawning=null;
 let devInvColor="w"; let devInvMove=""; let devArmedType=null; let devTouchDrag=null; let devDragNameTimer=null;
 let specialMode = null; // null | "superlaser" (Star Destroyer aiming)
@@ -324,6 +336,7 @@ function buildStandardBoard(){
   return rows;
 }
 function initGame() {
+  rollAIStyle();
   if (aiTimeoutId) { clearTimeout(aiTimeoutId); aiTimeoutId = null; }
   aiThinking = false;
   board = buildStandardBoard();
@@ -882,44 +895,40 @@ function minimax(srcBoard, depth, alpha, beta, maximizingColor, rights, epTarget
 function chooseBestAIMove(aiColor, depth) {
   const moves = getAllLegalMoves(aiColor);
   if (moves.length === 0) return null;
-
+  // Shuffle first: identical scores no longer resolve to the same move every game.
+  for (let i = moves.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [moves[i], moves[j]] = [moves[j], moves[i]]; }
   orderMoves(board, moves);
   const isMaximizing = aiColor === "w";
-  let bestScore = isMaximizing ? -Infinity : Infinity;
-  let bestMoves = [];
   const nextColor = aiColor === "w" ? "b" : "w";
-
+  const scored = [];
   for (const move of moves) {
     const nextB = applyMoveToBoard(board, move, "Q");
     const nextR = computeNextRights(board, move, castlingRights);
     const nextEP = computeNextEP(move);
     let score = minimax(nextB, depth - 1, -Infinity, Infinity, nextColor, nextR, nextEP);
-
-    // Slight randomness on Easy mode so it feels natural and varied
-    if (depth === 1) {
-      score += (Math.random() - 0.5) * 60;
-    }
-
-    if (isMaximizing) {
-      if (score > bestScore) {
-        bestScore = score;
-        bestMoves = [move];
-      } else if (score === bestScore) {
-        bestMoves.push(move);
-      }
-    } else {
-      if (score < bestScore) {
-        bestScore = score;
-        bestMoves = [move];
-      } else if (score === bestScore) {
-        bestMoves.push(move);
-      }
-    }
+    // This game's personality likes certain kinds of moves a little more.
+    if (move.isCapture) score += isMaximizing ? aiStyle.capture : -aiStyle.capture;
+    if (isInCheck(nextB, nextColor)) score += isMaximizing ? aiStyle.check : -aiStyle.check;
+    const dc = Math.abs(move.to.c - (BOARD_W - 1) / 2), dr = Math.abs(move.to.r - (BOARD_H - 1) / 2);
+    score += isMaximizing ? (aiStyle.center - (dc + dr) * aiStyle.center / 6) : -(aiStyle.center - (dc + dr) * aiStyle.center / 6);
+    scored.push({ move, score });
   }
-
-  return bestMoves[Math.floor(Math.random() * bestMoves.length)];
+  scored.sort((a, b) => isMaximizing ? b.score - a.score : a.score - b.score);
+  const best = scored[0].score;
+  // Easy blunders a lot, Medium sometimes tries the 2nd/3rd idea, Hard almost
+  // always takes the best move — but even Hard occasionally plays a near-equal
+  // alternative, which is what stops every game from being identical.
+  const poolSize = depth === 1 ? 8 : depth === 2 ? 5 : 3;
+  const jitter   = depth === 1 ? 120 : depth === 2 ? 45 : 14;
+  const pool = scored.slice(0, poolSize).map(({ move, score }) => ({
+    move,
+    w: Math.max(1, Math.exp(-(Math.abs(score - best) + (Math.random() - 0.5) * jitter) / (depth === 1 ? 90 : depth === 2 ? 45 : 22)))
+  }));
+  if (depth === 1 && Math.random() < 0.25) return moves[Math.floor(Math.random() * moves.length)];
+  let total = pool.reduce((sum, p) => sum + p.w, 0), roll = Math.random() * total;
+  for (const p of pool) { roll -= p.w; if (roll <= 0) return p.move; }
+  return pool[0].move;
 }
-
 function maybeTriggerAI() {
   if (gameOver || gameMode !== "ai") return;
   const aiColor = turn; // in AI mode every non-human team is AI-controlled (Black, and Red/Green/Blue if present)
@@ -1050,33 +1059,33 @@ function formatAlgebraicNotation(move, piece, capturedPiece, promotionType, give
 
 // ===== Chess.com-like piece slide animation =====
 let pieceAnimating=false;
-function animatePieceMove(move, promotionType, done){
+function animatePieceMove(move, done){
   const movingPiece = board[move.from.r] && board[move.from.r][move.from.c];
   if(!movingPiece || !piecesLayerEl || window.matchMedia("(prefers-reduced-motion: reduce)").matches){ done(); return; }
   const cellW = 100/BOARD_W, cellH = 100/BOARD_H;
-  function disp(r, c, piece){
+  function anchorPos(r, col, piece){
     const fp = CUSTOM_PIECES[piece.type] && CUSTOM_PIECES[piece.type].footprint;
     const wCells = fp ? Math.max(...fp.map(([fr, fc]) => fc)) + 1 : 1;
     const hCells = fp ? Math.max(...fp.map(([fr, fc]) => fr)) + 1 : 1;
-    return { left:(flipped ? BOARD_W - c - wCells : c)*cellW, top:(flipped ? BOARD_H - r - hCells : r)*cellH, w:wCells*cellW, h:hCells*cellH };
+    return { left:(flipped ? BOARD_W - col - wCells : col)*cellW, top:(flipped ? BOARD_H - r - hCells : r)*cellH };
   }
-  const fromPos = disp(move.from.r, move.from.c, movingPiece);
-  const toPos = disp(move.to.r, move.to.c, movingPiece);
-  // Hide the real origin + destination pieces for the slide, so we never see two copies
+  const fromPos = anchorPos(move.from.r, move.from.c, movingPiece);
+  const toPos = anchorPos(move.to.r, move.to.c, movingPiece);
   const overlays = Array.from(piecesLayerEl.querySelectorAll(".overlay-piece"));
   const near = (el, pos)=> Math.abs(parseFloat(el.style.left)-pos.left)<1 && Math.abs(parseFloat(el.style.top)-pos.top)<1;
   const originEl = overlays.find(el=>near(el, fromPos));
   const destEl = overlays.find(el=>near(el, toPos));
   if(originEl) originEl.style.visibility="hidden";
   if(destEl) destEl.style.visibility="hidden"; // captured piece vanishes like on chess.com
-  // Build the sliding clone from the moving piece (same rendering as renderBoard)
   const clone=document.createElement("div");
   clone.className="overlay-piece piece-anim-clone";
   clone.style.left=fromPos.left+"%"; clone.style.top=fromPos.top+"%";
-  clone.style.width=fromPos.w+"%"; clone.style.height=fromPos.h+"%";
+  // NORMAL size while sliding: exactly one square, never stretched to a ship's footprint.
+  // The full-size ship / hero art snaps back in when the slide lands (renderBoard).
+  clone.style.width=cellW+"%"; clone.style.height=cellH+"%";
   if(CUSTOM_PIECES[movingPiece.type]){
     const img=document.createElement("img"); img.src=CUSTOM_PIECES[movingPiece.type].img; img.alt=""; img.draggable=false;
-    img.className="piece-img"+(fromPos.w>cellW*1.5?" wide-3":fromPos.w>cellW?" wide-2":"");
+    img.className="piece-img"; // no wide-2 / wide-3 while sliding — keep normal icon size
     clone.appendChild(img);
   } else {
     const sp=document.createElement("span"); sp.className="piece "+(TEAM_CLASS[movingPiece.color]||"white");
@@ -1084,15 +1093,14 @@ function animatePieceMove(move, promotionType, done){
     clone.appendChild(sp);
   }
   piecesLayerEl.appendChild(clone);
-  // Force the browser to paint the clone at the start square before sliding it
-  void clone.offsetWidth;
+  void clone.offsetWidth; // paint at start square before sliding
   clone.style.left=toPos.left+"%"; clone.style.top=toPos.top+"%";
   pieceAnimating=true;
   setTimeout(()=>{ try{ clone.remove(); }catch(_){} pieceAnimating=false; done(); }, 190);
 }
 function finalizeMove(move, promotionType = "Q"){
   if(pieceAnimating) return;
-  animatePieceMove(move, promotionType, ()=> finalizeMoveImmediate(move, promotionType));
+  animatePieceMove(move, ()=> finalizeMoveImmediate(move, promotionType));
 }
 
 function finalizeMoveImmediate(move, promotionType = "Q") {
@@ -1837,7 +1845,7 @@ function executeAISpecial(aiColor, spec){
 }
 
 function handleSquareClick(r, c, evt) {
-  if (pieceAnimating) return; // a slide is in progress — ignore clicks until it lands
+  if (pieceAnimating) return; // slide in progress — ignore clicks until it lands
   // Dev inventory armed (tap slot, then tap square): spawn instead of moving.
   if (devMode && devArmedType && !(evt && evt.shiftKey)) { spawnDevPieceAt(devArmedType, r, c); return; }
   // In Dev Mode, Shift+click edits/spawns. Plain clicks still MOVE normally.
@@ -2128,6 +2136,7 @@ modeSelectEl.addEventListener("change", e => {
 
 difficultySelectEl.addEventListener("change", e => {
   aiDepth = parseInt(e.target.value, 10);
+  rollAIStyle(); // new difficulty = new personality
   initGame();
 });
 
@@ -2829,49 +2838,6 @@ function updateDevStatus(){
   if(devMode) setStatus("DEV MODE: Drag a piece from the inventory onto the board to spawn it. Shift+click a piece to edit it.", false);
 }
 document.addEventListener("keydown", (e)=>{ if(e.key==="Escape" && devArmedType){ devArmedType=null; if(devInvGridEl) devInvGridEl.querySelectorAll(".dev-inv-slot").forEach(el=>el.classList.remove("armed")); } });
-// Draggable inventory: drag by the header (or the ⠿ grip) to move it anywhere.
-// Uses mousedown/mousemove/mouseup on the DOCUMENT. A plain click (no movement)
-// still goes through to the button/select underneath.
-(function(){
-  const panel=document.getElementById("dev-inventory");
-  const header=panel && panel.querySelector(".dev-inv-header");
-  if(!panel || !header) return;
-  let pending=null, active=false, suppressClick=false;
-  function startDrag(x, y){ pending={ startX:x, startY:y, dx:0, dy:0 }; active=false; }
-  function moveDrag(x, y){
-    if(!pending) return;
-    if(!active){
-      if(Math.hypot(x-pending.startX, y-pending.startY)<3) return;
-      active=true; suppressClick=true;
-      const rect=panel.getBoundingClientRect();
-      panel.style.left=rect.left+"px"; panel.style.top=rect.top+"px";
-      panel.style.right="auto"; panel.style.transform="none"; panel.style.position="fixed";
-      pending.dx=x-rect.left; pending.dy=y-rect.top;
-      panel.classList.add("dragging");
-      document.body.style.userSelect="none";
-      return;
-    }
-    const w=panel.offsetWidth, hgt=panel.offsetHeight;
-    panel.style.left=Math.min(Math.max(0, x-pending.dx), window.innerWidth-w)+"px";
-    panel.style.top=Math.min(Math.max(0, y-pending.dy), window.innerHeight-hgt)+"px";
-  }
-  function endDrag(){
-    if(active) panel.classList.remove("dragging");
-    pending=null; active=false; document.body.style.userSelect="";
-  }
-  header.addEventListener("mousedown", (e)=>{ if(e.button!==0) return; startDrag(e.clientX, e.clientY); });
-  document.addEventListener("mousemove", (e)=> moveDrag(e.clientX, e.clientY));
-  document.addEventListener("mouseup", endDrag);
-  header.addEventListener("pointerdown", (e)=>{ if(e.pointerType==="mouse") return; startDrag(e.clientX, e.clientY); });
-  document.addEventListener("pointermove", (e)=>{ if(e.pointerType==="mouse") return; moveDrag(e.clientX, e.clientY); });
-  document.addEventListener("pointerup", endDrag);
-  document.addEventListener("pointercancel", endDrag);
-  document.addEventListener("click", (e)=>{
-    if(!suppressClick) return;
-    suppressClick=false;
-    if(header.contains(e.target)){ e.stopPropagation(); e.preventDefault(); }
-  }, true);
-})();
 document.getElementById("dev-inv-collapse-btn").addEventListener("click", ()=>{
   if(devInventoryEl) devInventoryEl.classList.toggle("collapsed");
 });
