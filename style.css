@@ -563,3 +563,6 @@ select:disabled {
   .dev-bar{left:6px;width:112px;padding:8px 6px}
   .dev-inventory{right:6px;width:240px}
 }
+
+.dev-inv-grip{cursor:grab !important;font-size:1rem !important;line-height:1 !important;padding:2px 4px !important;color:#555 !important;flex:0 0 auto !important;touch-action:none !important}
+.dev-inv-grip:active{cursor:grabbing !important}
