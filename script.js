@@ -2583,6 +2583,7 @@ function startOnlineHeartbeat(){
 }
 function stopOnlineHeartbeat(){ if (onlineHeartbeat !== null) { clearInterval(onlineHeartbeat); onlineHeartbeat = null; } }
 function markOnlineConnected(conn){
+  if (conn && onlineConn && onlineConn !== conn) return;
   if (onlineConnected) return;
   clearOnlineJoinTimer();
   onlineConnected = true;
@@ -2593,20 +2594,20 @@ function markOnlineConnected(conn){
   else { try { conn.send({ kind: "hello" }); } catch (e) {} }
 }
 function setupOnlineConn(conn){
+  // POISONING FIX: a retrying guest (Opera) opens N connections to the host.
+  // The old code let ANY of them fire close/data and wipe the host's state,
+  // so a stale retry closing AFTER a good Edge connection arrived killed
+  // that good connection and left the room un-joinable until reload.
+  // Now: only the CURRENT connection may change state. Stale ones are ignored.
+  if (onlineConn && onlineConn !== conn) {
+    if (onlineConnected && onlineConn.open) { try { conn.close(); } catch (e) {} return; } // duplicate after we are already connected
+    try { onlineConn.close(); } catch (e) {} // superseded pending connection: drop it quietly
+  }
   onlineConn = conn;
-  // FIX (Opera/Firefox hang): PeerJS may fire 'connection' AFTER the
-  // DataChannel already opened, so 'open' never fires again and the host
-  // stays on "waiting for joiner" forever. Treat an already-open channel
-  // as connected right now.
-  if (conn.open) { queueMicrotask(() => markOnlineConnected(conn)); }
-  conn.on("open", () => markOnlineConnected(conn));
-  // FIX: even if 'open' is missed entirely, the first real packet proves
-  // the channel works. Previously sendOnlineSync() early-returned here
-  // because onlineConnected was still false, so hello -> no sync -> both
-  // sides stuck waiting for each other.
-  const _origData = null; // (kept for clarity; handler below marks connected)
+  if (conn.open) { queueMicrotask(() => { if (onlineConn === conn) markOnlineConnected(conn); }); }
+  conn.on("open", () => { if (onlineConn === conn) markOnlineConnected(conn); });
   conn.on("data", (msg) => {
-    if (!msg) return;
+    if (!msg || onlineConn !== conn) return;
     if (!onlineConnected) markOnlineConnected(conn);
     if (msg.kind === "ping") { try { conn.send({ kind: "pong" }); } catch (e) {} return; }
     if (msg.kind === "pong") { onlineLastPong = Date.now(); return; }
@@ -2616,17 +2617,27 @@ function setupOnlineConn(conn){
     } else if (msg.kind === "hello" && onlineIsHost) sendOnlineSync();
   });
   conn.on("close", () => {
+    if (onlineConn !== conn) return; // STALE retry closing — must NOT kill the live connection / room
     stopOnlineHeartbeat();
     onlineConnected = false;
-    setOnlineStatus("Opponent left the room.");
+    onlineConn = null;
+    // Host room stays LIVE: a failed joiner must never break the room for
+    // the next joiner. Only the state resets to "waiting".
+    if (onlineIsHost && onlineRoomLive) {
+      setOnlineStatus(`Room ${onlineRoomCode} is live — waiting for your friend to join.`);
+      setOnlineDiagnostics("A join attempt dropped — room is still live, your friend can try again.");
+    } else {
+      setOnlineStatus("Opponent left the room.");
+    }
     updateOnlineUI();
   });
   conn.on("iceStateChanged", (state) => {
+    if (onlineConn !== conn) return;
     setOnlineDiagnostics("Connection state: " + state);
     if (state === "disconnected" && !onlineConnected) setOnlineStatus("Connection wobbled — holding on…");
     else if (state === "failed") setOnlineStatus("Connection failed — one of you may be behind a strict firewall. Ask the host to tap Create Room again for a fresh room code.");
   });
-  if (conn.on) conn.on("error", () => { /* a dropped packet must never break the game */ });
+  if (conn.on) conn.on("error", () => {});
 }
 async function createOnlineRoom(){
   const libOk = await ensurePeerJs();
@@ -2701,6 +2712,12 @@ function scheduleJoinRetry(code){
   onlineJoinTimer = setTimeout(() => { attemptJoin(code); }, 1200 * onlineJoinAttempts);
 }
 function attemptJoin(code){
+  // Clean up the previous attempt's Peer (its connection was already closed
+  // on timeout, so destroying it now cannot poison the host — the stale-conn
+  // guard in setupOnlineConn ignores it anyway). Without this, retries leak
+  // a live Peer per attempt.
+  try { if (onlinePeer && !onlineConnected) onlinePeer.destroy(); } catch (e) {}
+  onlinePeer = null;
   onlineJoinAttempts++;
   clearOnlineJoinTimer();
   setOnlineStatus(`Joining room ${code}… (attempt ${onlineJoinAttempts}/4)`);
@@ -2709,8 +2726,7 @@ function attemptJoin(code){
   onlineJoinTimer = setTimeout(() => {
     if (onlineConnected) return;
     setOnlineStatus("The room server isn't answering — retrying…");
-    try { if (onlinePeer) onlinePeer.destroy(); } catch (e) {}
-    onlinePeer = null;
+    try { if (onlineConn) onlineConn.close(); } catch (e) {}
     scheduleJoinRetry(code);
   }, 9000);
   onlinePeerGen++;
@@ -2718,7 +2734,7 @@ function attemptJoin(code){
   try {
     // Attempts 1-2: direct + TURN. Attempts 3-4: TURN-relay only — this is
     // what gets through Opera VPN / symmetric NATs that drop direct UDP.
-    const relayOnly = onlineJoinAttempts >= 3;
+    const relayOnly = onlineJoinAttempts >= 3 || isOperaLike();
     if (relayOnly) setOnlineDiagnostics("Direct path blocked — retrying through the relay (slower, but gets through VPNs/firewalls)…");
     onlinePeer = new Peer(onlinePeerOptions(relayOnly));
     const thisPeer = onlinePeer;
@@ -2732,8 +2748,9 @@ function attemptJoin(code){
       onlineJoinTimer = setTimeout(() => {
         if (onlineConnected) return;
         setOnlineStatus("The host isn't answering — retrying…");
-        try { if (onlinePeer) onlinePeer.destroy(); } catch (e) {}
-        onlinePeer = null;
+        try { if (onlineConn) onlineConn.close(); } catch (e) {}
+        // NOTE: do NOT destroy the peer here — that used to fire 'close' on
+        // the host for a stale connection and poison the room.
         scheduleJoinRetry(code);
       }, 15000); // relay handshakes (Opera VPN) legitimately take longer
       try {
