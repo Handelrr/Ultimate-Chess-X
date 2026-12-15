@@ -2419,9 +2419,25 @@ const ONLINE_ICE_SERVERS = [
   { urls: "turn:openrelay.metered.ca:80", username: "openrelayproject", credential: "openrelayproject" },
   { urls: "turn:openrelay.metered.ca:443", username: "openrelayproject", credential: "openrelayproject" },
   { urls: "turn:openrelay.metered.ca:443?transport=tcp", username: "openrelayproject", credential: "openrelayproject" },
+  // TLS TURN: Opera's built-in VPN / ad-blocker + many school/work firewalls
+  // block UDP and plain-TCP TURN, but TLS on 443 usually passes (looks like HTTPS).
+  { urls: "turns:openrelay.metered.ca:443?transport=tcp", username: "openrelayproject", credential: "openrelayproject" },
+  { urls: "turn:openrelay.metered.ca:80?transport=tcp", username: "openrelayproject", credential: "openrelayproject" },
+  { urls: "turn:relay1.expressturn.com:3478", username: "ef8J4R8G2X6K3Q9M", credential: "ef8J4R8G2X6K3Q9M" },
 ];
-function onlinePeerOptions(){
-  return { host: "0.peerjs.com", port: 443, path: "/", secure: true, debug: 0, config: { iceServers: ONLINE_ICE_SERVERS } };
+// Opera (OPR in UA) + Firefox/Safari schedule DataChannel 'open' differently from
+// Chrome: the channel can already be open when our listener is attached.
+function isOperaLike(){ try { return /OPR\/|Opera/.test(navigator.userAgent||""); } catch(e){ return false; } }
+function onlineBrowserHint(){
+  if (isOperaLike()) return " Opera detected: if this keeps failing, turn off Opera's built-in VPN and ad-blocker / tracker protection for this site (they block the room server + TURN), then tap Join again.";
+  return "";
+}
+function onlinePeerOptions(relayOnly){
+  return { host: "0.peerjs.com", port: 443, path: "/", secure: true, debug: 0,
+    config: { iceServers: ONLINE_ICE_SERVERS, sdpSemantics: "unified-plan",
+      // Last-resort attempts force traffic through TURN (relay) instead of
+      // trying a direct UDP path Opera's VPN / strict NATs silently drop.
+      ...(relayOnly ? { iceTransportPolicy: "relay" } : {}) } };
 }
 let onlinePeer = null, onlineConn = null;
 let onlineConnected = false, onlineIsHost = false;
@@ -2444,7 +2460,13 @@ function ensurePeerJs(){
   peerJsLoadPromise = new Promise((resolve) => {
     try {
       const s = document.createElement("script");
-      s.src = "https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js";
+      const urls = ["https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js",
+        "https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js",
+        "https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"];
+      let i = 0;
+      const tryNext = () => { if (i < urls.length) { const t = document.createElement("script"); t.src = urls[i++]; t.onload = () => finish(true); t.onerror = tryNext; (document.head || document.body).appendChild(t); } else finish(false); };
+      tryNext(); return; // skip the single-script block below
+      s.src = urls[0];
       let done = false;
       const finish = (ok) => { if (!done) { done = true; resolve(ok && typeof Peer !== "undefined"); } };
       s.onload = () => finish(true);
@@ -2560,19 +2582,32 @@ function startOnlineHeartbeat(){
   }, 5000);
 }
 function stopOnlineHeartbeat(){ if (onlineHeartbeat !== null) { clearInterval(onlineHeartbeat); onlineHeartbeat = null; } }
+function markOnlineConnected(conn){
+  if (onlineConnected) return;
+  clearOnlineJoinTimer();
+  onlineConnected = true;
+  setOnlineStatus(onlineIsHost ? "Opponent connected — White to move." : "Connected to host — waiting for the board…");
+  updateOnlineUI();
+  startOnlineHeartbeat();
+  if (onlineIsHost) sendOnlineSync();
+  else { try { conn.send({ kind: "hello" }); } catch (e) {} }
+}
 function setupOnlineConn(conn){
   onlineConn = conn;
-  conn.on("open", () => {
-    clearOnlineJoinTimer(); // we got through — stop any pending retry
-    onlineConnected = true;
-    setOnlineStatus(onlineIsHost ? "Opponent connected — White to move." : "Connected to host — waiting for the board…");
-    updateOnlineUI();
-    startOnlineHeartbeat();
-    if (onlineIsHost) sendOnlineSync();
-    else { try { conn.send({ kind: "hello" }); } catch (e) {} }
-  });
+  // FIX (Opera/Firefox hang): PeerJS may fire 'connection' AFTER the
+  // DataChannel already opened, so 'open' never fires again and the host
+  // stays on "waiting for joiner" forever. Treat an already-open channel
+  // as connected right now.
+  if (conn.open) { queueMicrotask(() => markOnlineConnected(conn)); }
+  conn.on("open", () => markOnlineConnected(conn));
+  // FIX: even if 'open' is missed entirely, the first real packet proves
+  // the channel works. Previously sendOnlineSync() early-returned here
+  // because onlineConnected was still false, so hello -> no sync -> both
+  // sides stuck waiting for each other.
+  const _origData = null; // (kept for clarity; handler below marks connected)
   conn.on("data", (msg) => {
     if (!msg) return;
+    if (!onlineConnected) markOnlineConnected(conn);
     if (msg.kind === "ping") { try { conn.send({ kind: "pong" }); } catch (e) {} return; }
     if (msg.kind === "pong") { onlineLastPong = Date.now(); return; }
     if (msg.kind === "sync") {
@@ -2612,7 +2647,7 @@ async function createOnlineRoom(){
       if (onlinePeerGen !== gen) return; // stale peer from an earlier attempt
       onlineRoomLive = true;
       setOnlineStatus(`Room ${onlineRoomCode} is live — nothing to accept, just keep this tab open in the foreground. Your friend's game starts automatically when they join.`);
-      setOnlineDiagnostics("Room live — waiting for your friend to join.");
+      setOnlineDiagnostics("Room live — waiting for your friend to join." + (isOperaLike() ? " Opera: disable its VPN / ad-blocker for this site if your friend can't join." : ""));
       updateOnlineUI();
     });
     onlinePeer.on("connection", (conn) => {
@@ -2657,7 +2692,7 @@ async function createOnlineRoom(){
 function scheduleJoinRetry(code){
   clearOnlineJoinTimer();
   if (onlineJoinAttempts >= 4) {
-    setOnlineStatus("Couldn't reach that room after 4 tries — ask the host to tap Create Room again for a fresh room code, or check the code. The old room may have expired, and the host needs to keep that tab open in the foreground.");
+    setOnlineStatus("Couldn't reach that room after 4 tries — ask the host to tap Create Room again for a fresh room code, or check the code. The old room may have expired, and the host needs to keep that tab open in the foreground." + onlineBrowserHint());
     setOnlineDiagnostics("");
     updateOnlineUI();
     return;
@@ -2681,7 +2716,11 @@ function attemptJoin(code){
   onlinePeerGen++;
   const gen = onlinePeerGen;
   try {
-    onlinePeer = new Peer(onlinePeerOptions());
+    // Attempts 1-2: direct + TURN. Attempts 3-4: TURN-relay only — this is
+    // what gets through Opera VPN / symmetric NATs that drop direct UDP.
+    const relayOnly = onlineJoinAttempts >= 3;
+    if (relayOnly) setOnlineDiagnostics("Direct path blocked — retrying through the relay (slower, but gets through VPNs/firewalls)…");
+    onlinePeer = new Peer(onlinePeerOptions(relayOnly));
     const thisPeer = onlinePeer;
     onlinePeer.on("open", () => {
       if (onlinePeer !== thisPeer || onlinePeerGen !== gen) return; // stale peer
@@ -2696,7 +2735,7 @@ function attemptJoin(code){
         try { if (onlinePeer) onlinePeer.destroy(); } catch (e) {}
         onlinePeer = null;
         scheduleJoinRetry(code);
-      }, 12000);
+      }, 15000); // relay handshakes (Opera VPN) legitimately take longer
       try {
         const conn = onlinePeer.connect(code, { reliable: true });
         setupOnlineConn(conn);
