@@ -2777,36 +2777,60 @@ function refreshAfterDevEdit(){
   sendOnlineSync(); // online: EVERY Dev Mode edit syncs to the other player
 }
 function updateDevStatus(){
-  if(devMode) setStatus("DEV MODE: Drag a piece from the inventory onto the board to spawn it. Shift+click a piece to edit it.", false);
+  if(devMode) setStatus("DEV MODE ON: Drag a piece from the inventory onto the board to spawn it. Shift+click a piece to edit it.", false);
 }
 document.addEventListener("keydown", (e)=>{ if(e.key==="Escape" && devArmedType){ devArmedType=null; if(devInvGridEl) devInvGridEl.querySelectorAll(".dev-inv-slot").forEach(el=>el.classList.remove("armed")); } });
 // Draggable inventory: drag by the header to move it anywhere, it stays where you drop it
+// FIX: old version only listened for moves ON the header (so a fast drag died the
+// moment the cursor left it) and refused to start at all over a swatch / the
+// dropdown / the collapse button. This version tracks moves on the whole
+// document, starts from anywhere on the header, and still lets a real click
+// (no movement) through to the button/select underneath.
 (function(){
   const panel=document.getElementById("dev-inventory");
   const header=panel && panel.querySelector(".dev-inv-header");
   if(!panel || !header) return;
-  let drag=null;
+  let pending=null, active=false, suppressClick=false;
   header.addEventListener("pointerdown", (e)=>{
-    // Don't start a drag from the collapse button, color swatches, or the dropdown
-    if(e.target.closest("button, select, input, label")) return;
-    const rect=panel.getBoundingClientRect();
-    // Freeze the panel at its current on-screen position, then follow the pointer
-    panel.style.left=rect.left+"px"; panel.style.top=rect.top+"px";
-    panel.style.right="auto"; panel.style.transform="none";
-    drag={ dx:e.clientX-rect.left, dy:e.clientY-rect.top };
-    panel.classList.add("dragging");
-    try{ header.setPointerCapture(e.pointerId); }catch(_){}
+    if(e.button!==undefined && e.button!==0) return;
+    pending={ startX:e.clientX, startY:e.clientY };
+    active=false;
   });
-  header.addEventListener("pointermove", (e)=>{
-    if(!drag) return;
+  document.addEventListener("pointermove", (e)=>{
+    if(!pending) return;
+    const moved=Math.hypot(e.clientX-pending.startX, e.clientY-pending.startY);
+    if(!active){
+      if(moved<5) return; // not a drag yet — leave it alone so clicks still work
+      active=true; suppressClick=true;
+      const rect=panel.getBoundingClientRect();
+      // Freeze the panel at its current on-screen position, then follow the pointer
+      panel.style.left=rect.left+"px"; panel.style.top=rect.top+"px";
+      panel.style.right="auto"; panel.style.transform="none";
+      pending.dx=e.clientX-rect.left; pending.dy=e.clientY-rect.top;
+      panel.classList.add("dragging");
+      if(e.cancelable) e.preventDefault();
+      return;
+    }
     const w=panel.offsetWidth, hgt=panel.offsetHeight;
-    const x=Math.min(Math.max(0, e.clientX-drag.dx), window.innerWidth-w);
-    const y=Math.min(Math.max(0, e.clientY-drag.dy), window.innerHeight-hgt);
+    const x=Math.min(Math.max(0, e.clientX-pending.dx), window.innerWidth-w);
+    const y=Math.min(Math.max(0, e.clientY-pending.dy), window.innerHeight-hgt);
     panel.style.left=x+"px"; panel.style.top=y+"px";
   });
-  const end=()=>{ if(drag){ drag=null; panel.classList.remove("dragging"); } };
-  header.addEventListener("pointerup", end);
-  header.addEventListener("pointercancel", end);
+  document.addEventListener("pointerup", ()=>{
+    if(active) panel.classList.remove("dragging");
+    pending=null; active=false;
+  });
+  document.addEventListener("pointercancel", ()=>{
+    if(active) panel.classList.remove("dragging");
+    pending=null; active=false;
+  });
+  // Swallow the click that fires after a real drag, so dragging over a swatch
+  // doesn't also change the color / collapse the panel / open the dropdown
+  document.addEventListener("click", (e)=>{
+    if(!suppressClick) return;
+    suppressClick=false;
+    if(header.contains(e.target)){ e.stopPropagation(); e.preventDefault(); }
+  }, true);
 })();
 document.getElementById("dev-inv-collapse-btn").addEventListener("click", ()=>{
   if(devInventoryEl) devInventoryEl.classList.toggle("collapsed");
@@ -2816,7 +2840,7 @@ devBtn.addEventListener("click", ()=>{
   const pw=prompt("Enter Developer Mode password:");
   if(pw===null) return;
   if(pw!==DEV_PASSWORD){ alert("Wrong password."); return; }
-  devMode=true; document.body.classList.add("dev-on"); devBtn.classList.add("dev-active"); devBtn.textContent="🛠️ Dev"; devBar.classList.remove("hidden"); if(devInventoryEl) devInventoryEl.classList.remove("hidden"); buildDevInventory();
+  devMode=true; document.body.classList.add("dev-on"); devBtn.classList.add("dev-active"); devBtn.textContent="🛠️ Dev ON"; devBar.classList.remove("hidden"); if(devInventoryEl) devInventoryEl.classList.remove("hidden"); buildDevInventory();
   selectedSquare=null; legalMovesForSelected=[]; renderAll(); updateDevStatus();
 });
 function randomizeSide(color){
