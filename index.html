@@ -91,19 +91,19 @@
   <button id="dev-mode-btn" type="button" title="Developer Mode">🛠️ Dev</button>
   <div id="dev-bar" class="dev-bar hidden">
     <span class="dev-badge">DEV MODE ON</span>
-    <span id="dev-hint">Drag from the inventory to spawn &nbsp;•&nbsp; <b>Shift+click</b> a piece to edit it</span>
-    <button id="dev-random-mine-btn" type="button" title="Randomize every piece on YOUR side">🎲 Randomize Mine</button>
-    <button id="dev-random-enemy-btn" type="button" title="Randomize every piece on the ENEMY side">🎲 Randomize Enemy</button>
-    <button id="dev-random-both-btn" type="button" title="Randomize every piece on both sides">🎲 Randomize Both</button>
-    <span class="dev-board-group">Board: <button id="dev-board-64-btn" type="button">64 (8×8)</button><button id="dev-board-128-btn" type="button">128 (8×16)</button><button id="dev-board-256-btn" type="button">256 (16×16)</button></span>
-    <button id="dev-reset-moves-btn" type="button">Reset All Custom Moves</button>
-    <button id="dev-clear-btn" type="button">Clear Board</button>
-    <button id="dev-exit-btn" type="button">Exit Dev</button>
+    <span id="dev-hint">Drag from inventory to spawn • Shift+click a piece to edit</span>
+    <button id="dev-random-mine-btn" type="button" title="Randomize every piece on YOUR side"><span class="dev-btn-icon">🎲</span><span class="dev-btn-label">Randomize Mine</span></button>
+    <button id="dev-random-enemy-btn" type="button" title="Randomize every piece on the ENEMY side"><span class="dev-btn-icon">🎲</span><span class="dev-btn-label">Randomize Enemy</span></button>
+    <button id="dev-random-both-btn" type="button" title="Randomize every piece on both sides"><span class="dev-btn-icon">🎲</span><span class="dev-btn-label">Randomize Both</span></button>
+    <span class="dev-board-group"><span class="dev-board-label">Board:</span> <button id="dev-board-64-btn" type="button" title="64 (8×8)">64</button><button id="dev-board-128-btn" type="button" title="128 (8×16)">128</button><button id="dev-board-256-btn" type="button" title="256 (16×16)">256</button></span>
+    <button id="dev-reset-moves-btn" type="button" title="Reset All Custom Moves"><span class="dev-btn-icon">↺</span><span class="dev-btn-label">Reset Moves</span></button>
+    <button id="dev-clear-btn" type="button" title="Clear Board"><span class="dev-btn-icon">🗑️</span><span class="dev-btn-label">Clear Board</span></button>
+    <button id="dev-exit-btn" type="button" title="Exit Dev"><span class="dev-btn-icon">✕</span><span class="dev-btn-label">Exit Dev</span></button>
   </div>
   <!-- Dev inventory: Minecraft-style drag-to-spawn -->
   <div id="dev-inventory" class="dev-inventory hidden" aria-label="Dev piece inventory">
     <div class="dev-inv-header">
-      <span class="dev-inv-title">🎒 Spawn</span>
+      <button type="button" id="dev-inv-collapse-btn" class="dev-inv-collapse" title="Collapse inventory">◀</button><span class="dev-inv-title">🎒 Spawn</span>
       <span class="dev-inv-colors" id="dev-inv-colors" role="group" aria-label="Spawn color">
         <button type="button" data-color="w" class="dev-inv-color white active" title="White">♔</button>
         <button type="button" data-color="b" class="dev-inv-color black" title="Black">♚</button>
@@ -116,7 +116,7 @@
       </label>
       <span class="dev-inv-hint">Drag onto board · tap slot, then tap square</span>
     </div>
-    <div id="dev-inv-grid" class="dev-inv-grid"></div>
+    <div id="dev-inv-body" class="dev-inv-body"><div id="dev-inv-grid" class="dev-inv-grid"></div><p class="dev-inv-foot">Empty slots are for future pieces</p></div>
   </div>
   <div id="dev-inv-tooltip" class="dev-inv-tooltip hidden"></div>
   <div id="dev-drag-name" class="dev-drag-name hidden"></div>

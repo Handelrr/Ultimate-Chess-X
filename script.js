@@ -2722,6 +2722,15 @@ function buildDevInventory(){
     });
     devInvGridEl.appendChild(slot);
   }
+  // Empty slots: 7x4 = 28 total, so future pieces have somewhere to go
+  const DEV_INV_TOTAL=28;
+  for(let i=DEV_INV_TYPES.length;i<DEV_INV_TOTAL;i++){
+    const empty=document.createElement("div");
+    empty.className="dev-inv-slot dev-inv-empty"; empty.setAttribute("aria-label","Empty slot");
+    empty.title="Empty slot — for a future piece";
+    empty.addEventListener("click", ()=> setStatus("Empty slot — add a new piece type to fill it.", false));
+    devInvGridEl.appendChild(empty);
+  }
   // Color swatches + moves-like select live in the inventory header
   document.querySelectorAll("#dev-inv-colors button").forEach(btn=>{
     btn.classList.toggle("active", btn.dataset.color===devInvColor);
@@ -2771,12 +2780,15 @@ function updateDevStatus(){
   if(devMode) setStatus("DEV MODE ON: Drag a piece from the inventory onto the board to spawn it. Shift+click a piece to edit it.", false);
 }
 document.addEventListener("keydown", (e)=>{ if(e.key==="Escape" && devArmedType){ devArmedType=null; if(devInvGridEl) devInvGridEl.querySelectorAll(".dev-inv-slot").forEach(el=>el.classList.remove("armed")); } });
+document.getElementById("dev-inv-collapse-btn").addEventListener("click", ()=>{
+  if(devInventoryEl) devInventoryEl.classList.toggle("collapsed");
+});
 devBtn.addEventListener("click", ()=>{
-  if(devMode){ devMode=false; devBtn.classList.remove("dev-active"); devBtn.textContent="🛠️ Dev"; devBar.classList.add("hidden"); if(devInventoryEl) devInventoryEl.classList.add("hidden"); devArmedType=null; closeDevModals(); renderAll(); setStatus(`${turn==="w"?"White":"Black"} to move.`, false); return; }
+  if(devMode){ devMode=false; document.body.classList.remove("dev-on"); devBtn.classList.remove("dev-active"); devBtn.textContent="🛠️ Dev"; devBar.classList.add("hidden"); if(devInventoryEl) devInventoryEl.classList.add("hidden"); devArmedType=null; closeDevModals(); renderAll(); setStatus(`${turn==="w"?"White":"Black"} to move.`, false); return; }
   const pw=prompt("Enter Developer Mode password:");
   if(pw===null) return;
   if(pw!==DEV_PASSWORD){ alert("Wrong password."); return; }
-  devMode=true; devBtn.classList.add("dev-active"); devBtn.textContent="🛠️ Dev ON"; devBar.classList.remove("hidden"); if(devInventoryEl) devInventoryEl.classList.remove("hidden"); buildDevInventory();
+  devMode=true; document.body.classList.add("dev-on"); devBtn.classList.add("dev-active"); devBtn.textContent="🛠️ Dev ON"; devBar.classList.remove("hidden"); if(devInventoryEl) devInventoryEl.classList.remove("hidden"); buildDevInventory();
   selectedSquare=null; legalMovesForSelected=[]; renderAll(); updateDevStatus();
 });
 function randomizeSide(color){
